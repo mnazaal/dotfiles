@@ -1,8 +1,6 @@
 .agent-shell
-.netrwhist
-.viminfo
 .git-credentials
-.config/git/credentials/
+.config/git/credentials
 .envrc
 .direnv/
 *.pem
@@ -36,8 +34,6 @@ secrets.json
 .config/mozilla/firefox/
 
 # Local editor/system noise
-.DS_Store
-Thumbs.db
 *.swp
 *.swo
 *~
@@ -50,10 +46,7 @@ Thumbs.db
 
 # Common build/cache artifacts
 node_modules/
-coverage/
-dist/
 __pycache__/
-.pytest_cache/
 
 # Claude Code: track the curated config, ignore runtime/state and local overrides
 .claude/*

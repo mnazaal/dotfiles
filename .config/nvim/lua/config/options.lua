@@ -1,22 +1,3 @@
-local function ensure_directory(path)
-  if vim.fn.isdirectory(path) == 0 then
-    vim.fn.mkdir(path, "p")
-  end
-end
-
-local function dotfiles_treesitter_foldexpr()
-  local ok, value = pcall(vim.treesitter.foldexpr)
-  if ok and value then
-    return value
-  end
-
-  return "0"
-end
-
-local undo_dir = vim.fn.stdpath("state") .. "/undodir"
-
-_G.dotfiles_treesitter_foldexpr = dotfiles_treesitter_foldexpr
-
 -- Basic settings.
 vim.opt.number = true
 vim.opt.relativenumber = true
@@ -39,7 +20,6 @@ vim.opt.hlsearch = false
 
 -- Visual settings.
 vim.opt.termguicolors = true
-vim.opt.guifont = "Iosevka Term:h12"
 vim.opt.signcolumn = "yes"
 vim.opt.colorcolumn = "100"
 vim.opt.showmatch = true
@@ -58,8 +38,7 @@ vim.opt.timeoutlen = 500
 vim.opt.ttimeoutlen = 0
 
 -- Undo directory.
-ensure_directory(undo_dir)
-vim.opt.undodir = undo_dir
+vim.opt.undodir = vim.fn.stdpath("state") .. "/undodir"
 
 -- Behavior settings.
 vim.opt.iskeyword:append("-")
@@ -74,7 +53,7 @@ vim.opt.guicursor =
 
 -- Folding settings.
 vim.opt.foldmethod = "expr"
-vim.opt.foldexpr = "v:lua.dotfiles_treesitter_foldexpr()" -- treesitter when available, "0" otherwise
+vim.opt.foldexpr = "v:lua.vim.treesitter.foldexpr()"
 vim.opt.foldlevel = 99
 
 -- Split behavior.

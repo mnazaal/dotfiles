@@ -112,24 +112,10 @@ Learned from other people's configurations as much as from this one.
 
 ## Toggles
 
-- **`machinery_enabled`** (per agent) — protect the guardrail and sandbox files
-  themselves from rewrite or bash access while still allowing normal read tools.
-  Set an agent `false` only while bootstrapping.
 - **`find_policy`** (per agent) — `exec` (gate a find only when an
   `-exec`/`-delete` primary is present) / `off`.
-- **`severity`** (per category, optionally per agent) — the decision a command
-  rule produces. A string applies to every agent; an object keys by agent like
-  `find_policy`. An unlisted category falls back to `ask`, so the map is
-  fail-safe. Never-legitimate categories (`escalation`, `confinement`,
-  `disk-destructive`, `git-guard-bypass`, `recursive-force-rm-toplevel`,
-  `host-control`, `remote-code`, `git-recovery-prune`,
-  `git-clean-ignored` — ignored trees are outside the checkpoint's reach) deny
-  for everyone. Scratch-only categories such as `recursive-force-rm-scratch`
-  and `world-writable-scratch` allow for every agent, because their targets are
-  strictly below the configured scratch root and not trusted state. The ordinary
-  `recursive-force-rm` and `world-writable` categories stay `ask`: checkpointing
-  covers some work-tree state but not ignored trees, future PATH trust points,
-  or every way a permission change can persist beyond the sandbox.
+- **`severity`** (per category, optionally per agent) — see Decisions above;
+  the categories and their reasons live in `dangerous-commands.json`.
 
 ## Retired harnesses
 

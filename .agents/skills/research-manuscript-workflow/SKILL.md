@@ -528,10 +528,3 @@ the project policy as described in the `.tex` guardrail.
 3. Create or recommend the claims/evidence ledger in the planning area.
 4. Report the proposed layout and next actions BEFORE implementing.
 5. If it will be synced or shipped, apply both Core Rules.
-
-## Related Skills
-
-- `research-protocol` before any citation, related-work, or bibliography content.
-- `context-project-docs` for where `notes/` and standing project docs belong.
-- `dev-viz` for the figure generators feeding `figures/generated/`.
-- `research-run` for the results those figures and tables report.

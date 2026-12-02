@@ -68,14 +68,8 @@ This file is global routing and behavior policy. Keep it small.
   a decision is actually blocked — a lettered block ending in a recommendation
   they would have accepted unasked is padding; make the call and say what you
   did.
-- Write research/working notes as ONE self-contained HTML file — no build step,
-  no sibling stylesheet or script to keep beside it — with the stylesheet and
-  the MathJax configuration inline and theme-aware, so equations render and the
-  note reads in light and dark. MathJax itself loads from a CDN, so a note shows
-  raw TeX with no network; that is the accepted trade, and vendoring the library
-  into every note is not. Not Markdown; keep them in the project's `notes/`
-  directory, named per `context-project-docs`. (Standing docs — PLAN/LOG/CONTEXT/README
-  — and the reserved `notes/claims.md` stay Markdown.)
+- Write research/working notes as one self-contained HTML file in the project's
+  `notes/`, per `context-project-docs`. MathJax loads from a CDN; do not vendor it.
 
 ## Shell Output Capture
 
@@ -96,9 +90,7 @@ This file is global routing and behavior policy. Keep it small.
   enumeration whose cost grows with a parameter). Say the estimate and how you
   derived it *before* running; if you cannot estimate confidently, say so, start
   at the smallest scale to calibrate, and monitor CPU-vs-elapsed rather than
-  guess. A wrong estimate that silently burns minutes/hours (heavy local compute,
-  exponential enumeration) is the failure this prevents — kill and rescope the
-  moment reality diverges from the estimate.
+  guess. Kill and rescope the moment reality diverges from the estimate.
 - Size the job against the machine before running it locally, not after it
   stalls: free memory, core count, and whether a GPU exists at all. A job the
   workstation cannot hold belongs on the cluster (`dev-hpc`), and that decision
@@ -107,13 +99,10 @@ This file is global routing and behavior policy. Keep it small.
   have no GPU, and a CPU-only fallback that "works" can be slower by enough to
   change what the experiment is.
 - Do not pipe backgrounded or long-running commands through `tail`, `head`,
-  `grep`, or similar output truncators/watchers.
+  `grep`, or similar truncators; inspect logs with read/search tools unless the
+  user asks for those commands.
 - For long-running commands, write full stdout/stderr directly to a log file
   and record the real command exit status.
-- Inspect logs using read/search tools, not shell `tail`/`head`, unless the
-  user explicitly asks for those commands.
-- Avoid watcher loops like `sleep`/`pgrep`/`tail -f`; run the job once and
-  inspect the resulting artifact.
 - If output may be buffered, use the command's unbuffered mode or write
   structured periodic logs from the program itself.
 - Never hand-detach a job (`nohup cmd & disown`) to work around a foreground
@@ -123,12 +112,13 @@ This file is global routing and behavior policy. Keep it small.
   the outset rather than discovering the cap by timeout. A run killed at the cap
   restarts from zero, and the killed worker lingers as a zombie that confuses
   later process checks — so the cost of guessing wrong is the whole run twice.
-- A hand-rolled poll loop is banned above because it fails silently in two ways:
+- Do not write watcher or poll loops (`sleep`/`pgrep`/`tail -f`); run the job
+  once and inspect the resulting artifact. A poll loop fails silently in three ways:
   `until [ -s log ]` fires on the first partial write and declares a streaming
   job finished while it is still running, and an unreaped launcher stays visible
   to `ps -p` forever so `until ! ps -p <pid>` never exits. Once a wait task is
   armed, consume its notification rather than abandoning it for manual polling.
-  A third: a loop waiting for a success marker never exits when the job dies
+  And a loop waiting for a success marker never exits when the job dies
   without writing it, and it outlives the agent that armed it. Where a wait
   loop is unavoidable, bound its iterations.
 - Before saying that nothing is running, enumerate background work from the

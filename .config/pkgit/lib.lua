@@ -165,11 +165,12 @@ function M.clean_unwritable_meson_log()
   return M.sh("if [ -f build/meson-logs/install-log.txt ] && [ ! -w build/meson-logs/install-log.txt ]; then rm -rf build; fi")
 end
 
-function M.make_prefix()
+-- `vars`: extra `VAR=value` make args, e.g. a service dir outside the prefix.
+function M.make_prefix(vars)
+  local args = "make PREFIX=" .. M.q(prefix) .. (vars and (" " .. vars) or "")
   local t = {}
-  t.build = function() return M.sh("make PREFIX=" .. M.q(prefix)) end
-  t.install = function() return M.sh("make PREFIX=" .. M.q(prefix) .. " install") end
-  t.uninstall = function() return M.sh("make PREFIX=" .. M.q(prefix) .. " uninstall") end
+  t.build = function() return M.sh(args) end
+  t.install = function() return M.sh(args .. " install") end
   return M.target(t)
 end
 
@@ -231,7 +232,6 @@ function M.meson(opts)
   -- whole install set, which `ninja install` does unconditionally. Matters now
   -- that the update profile re-installs on every run.
   t.install = function() return M.sh(with_pcp("meson install -C build --only-changed")) end
-  t.uninstall = function() return M.sh("ninja -C build uninstall") end
   return M.target(t)
 end
 
@@ -259,13 +259,12 @@ function M.cmake(opts)
     return M.sh("cmake -S . -B build " .. M.join(flags) .. " && cmake --build build")
   end
   t.install = function() return M.sh("cmake --install build") end
-  t.uninstall = function() return M.sh("[ -f build/install_manifest.txt ] && xargs -d '\\n' -r rm -f < build/install_manifest.txt || true") end
   return M.target(t)
 end
 
 function M.autotools(opts)
   opts = opts or {}
-  -- Extra `VAR=value` make args, applied to build + install + uninstall, for
+  -- Extra `VAR=value` make args, applied to build + install, for
   -- Makefiles that hardcode an absolute system dir (e.g. nautilus-dropbox's
   -- NAUTILUS_EXTENSION_DIR=/usr/lib/.../nautilus/extensions-4, which needs
   -- pointing under prefix so a ~/.local install doesn't hit EACCES on /usr).
@@ -290,12 +289,7 @@ function M.autotools(opts)
     return M.sh(M.join(steps, " && "))
   end
   t.install = function() return M.sh("make install" .. mkvars) end
-  t.uninstall = function() return M.sh("make uninstall" .. mkvars) end
   return M.target(t)
-end
-
-function M.install_bin(src, name)
-  return M.sh("install -Dm755 " .. M.q(src) .. " " .. M.q(prefix .. "/bin/" .. name))
 end
 
 return M

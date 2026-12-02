@@ -44,8 +44,6 @@ local function configured_servers()
         python = {
           analysis = {
             typeCheckingMode = "basic",
-            autoSearchPaths = true,
-            useLibraryCodeForTypes = true,
           },
         },
       },
@@ -124,7 +122,7 @@ local function can_install_package(pkg)
   return false
 end
 
-local function install_mason_package(registry, package_name, on_success)
+local function install_mason_package(registry, package_name)
   if registry.is_installed(package_name) then
     return
   end
@@ -145,9 +143,7 @@ local function install_mason_package(registry, package_name, on_success)
 
   local install_ok, err = pcall(function()
     pkg:install({}, function(success, result)
-      if success then
-        vim.schedule(on_success)
-      else
+      if not success then
         notify_mason_install_error(package_name, result)
       end
     end)
@@ -158,26 +154,14 @@ local function install_mason_package(registry, package_name, on_success)
   end
 end
 
-local function ensure_mason_packages(package_names, on_success)
+local function ensure_mason_packages(package_names)
   local registry = require("mason-registry")
 
   registry.refresh(function()
     for _, package_name in ipairs(package_names) do
-      install_mason_package(registry, package_name, on_success)
+      install_mason_package(registry, package_name)
     end
   end)
-end
-
-local function executable_exists(cmd)
-  if type(cmd) == "string" then
-    return vim.fn.executable(cmd) == 1
-  end
-
-  if type(cmd) == "table" and #cmd > 0 then
-    return vim.fn.executable(cmd[1]) == 1
-  end
-
-  return true
 end
 
 local function register_servers(servers, capabilities)
@@ -191,15 +175,6 @@ local function register_servers(servers, capabilities)
   end
 end
 
-local function enable_servers(servers)
-  for server, _ in pairs(servers) do
-    local server_config = vim.lsp.config[server]
-    if server_config and executable_exists(server_config.cmd) then
-      vim.lsp.enable(server)
-    end
-  end
-end
-
 local function configure_lsp_attach()
   vim.api.nvim_create_autocmd("LspAttach", {
     callback = function(ev)
@@ -209,14 +184,11 @@ local function configure_lsp_attach()
 
       map("gd", vim.lsp.buf.definition, "Go to definition")
       map("gD", vim.lsp.buf.declaration, "Go to declaration")
-      map("<leader>rn", vim.lsp.buf.rename, "Rename symbol")
-      map("<leader>ca", vim.lsp.buf.code_action, "Code actions")
     end,
   })
 end
 
 local function configure_diagnostic_keymaps()
-  vim.keymap.set("n", "<leader>xl", vim.diagnostic.open_float, { desc = "Diagnostic float" })
   vim.keymap.set("n", "<leader>xq", vim.diagnostic.setloclist, { desc = "Diagnostic location list" })
 end
 
@@ -228,10 +200,9 @@ function M.setup()
 
   configure_diagnostics()
   register_servers(servers, capabilities)
-  ensure_mason_packages(mason_packages(), function()
-    enable_servers(servers)
-  end)
-  enable_servers(servers)
+  ensure_mason_packages(mason_packages())
+  -- nvim skips a server whose cmd is not executable when a buffer opens.
+  vim.lsp.enable(vim.tbl_keys(servers))
   configure_lsp_attach()
   configure_diagnostic_keymaps()
 end

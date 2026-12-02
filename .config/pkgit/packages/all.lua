@@ -49,7 +49,8 @@ local repos = {
       install = function() return lib.sh("cmake --install build") end,
     }),
   },
-  dunst = { url = "https://github.com/dunst-project/dunst.git", targets = lib.make_prefix() },
+  -- The unit must land on systemd's user search path, not under the prefix.
+  dunst = { url = "https://github.com/dunst-project/dunst.git", targets = lib.make_prefix("SERVICEDIR_SYSTEMD=" .. lib.q(os.getenv("HOME") .. "/.local/share/systemd/user")) },
   emacs = {
     url = "https://git.savannah.gnu.org/git/emacs.git",
     targets = lib.autotools({
@@ -77,7 +78,7 @@ local repos = {
     url = "https://github.com/junegunn/fzf.git",
     targets = lib.target({
       build = function() return lib.sh("make install") end,
-      install = function() return lib.install_bin("bin/fzf", "fzf") end,
+      install = function() return lib.sh("install -Dm755 bin/fzf " .. lib.q(prefix .. "/bin/fzf")) end,
     }),
   },
   -- gegl needs the prefix babl at build time (pkgconfig) and its in-tree tools
@@ -154,12 +155,6 @@ local repos = {
   -- Outbound mail for rss2email (and anything else needing sendmail): the
   -- tracked ~/.config/msmtp/config uses `eval` lines, which need msmtp >=1.8.21.
   msmtp = { url = "https://git.marlam.de/git/msmtp.git", targets = lib.autotools({ autoreconf = true }) },
-  -- The nautilus extension .so installs to an ABSOLUTE system dir
-  -- (NAUTILUS_EXTENSION_DIR=/usr/lib/.../nautilus/extensions-4) → EACCES on a
-  -- ~/.local install (a plain `make install` fails here too). Redirect it
-  -- under prefix so the whole install completes (incl. the `dropbox` CLI). For
-  -- Nautilus to actually load it, set NAUTILUS_4_EXTENSION_DIR to that prefix dir.
-  ["nautilus-dropbox"] = { url = "https://github.com/dropbox/nautilus-dropbox.git", targets = lib.autotools({ autogen = true, make_vars = { NAUTILUS_EXTENSION_DIR = prefix .. "/lib/x86_64-linux-gnu/nautilus/extensions-4" } }) },
   neovim = {
     url = "https://github.com/neovim/neovim.git",
     targets = lib.target({

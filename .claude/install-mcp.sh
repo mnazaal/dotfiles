@@ -15,12 +15,6 @@
 # There is no CLI flag for headersHelper, so it is written into the user config
 # directly: `claude mcp add` creates the entry, jq swaps the static header for
 # the helper.
-#
-# Note: deepwiki and grepika were intentionally dropped to reduce per-session
-# context/token cost (grepika also ships a large instructions block). Claude uses
-# grep/find through Bash + the Explore subagent for code search instead. Re-add with:
-#   claude mcp add -s user --transport http deepwiki https://mcp.deepwiki.com/mcp
-#   claude mcp add -s user grepika -- bunx -y @agentika/grepika --mcp
 set -eu
 
 command -v jq >/dev/null || {

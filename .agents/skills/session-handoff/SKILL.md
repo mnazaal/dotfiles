@@ -163,13 +163,3 @@ of the work, that is `understand-project` — re-reading the handoff will not fi
 - Appending a session summary to `LOG.md`. That is the run/result log; a
   single-valued record accumulating in a prepend-only log means every superseded
   copy is re-read forever, and the results it exists to hold get diluted.
-
-## Related Skills
-
-- `context-project-docs` for LOG/PLAN shape (the canonical surfaces).
-- `research-run` for the per-result verdict blocks a session summary cites.
-- `research-session` for generic orientation ("catch me up") when there is no
-  handoff artifact to resume from.
-- `understand-project` when resuming reveals the user no longer understands the work
-  the handoff assumes — reconstructing agent state does not reconstruct theirs.
-- `dev-git` for the commit.

@@ -3,7 +3,6 @@ local M = {}
 local function fzf_lua_options()
   return {
     winopts = {
-      height = 0.85,
       width = 0.90,
       preview = { layout = "horizontal" },
     },
@@ -14,13 +13,6 @@ local function oil_options()
   return {
     columns = { "icon" },
     keymaps = {
-      ["g?"] = "actions.show_help",
-      ["<CR>"] = "actions.select",
-      ["<C-s>"] = { "actions.select", opts = { vertical = true }, desc = "Open in vertical split" },
-      ["<C-h>"] = { "actions.select", opts = { horizontal = true }, desc = "Open in horizontal split" },
-      ["<C-t>"] = { "actions.select", opts = { tab = true }, desc = "Open in new tab" },
-      ["-"] = "actions.parent",
-      ["_"] = "actions.open_cwd",
       ["q"] = "actions.close",
       ["<Esc>"] = "actions.close",
     },
@@ -30,22 +22,13 @@ end
 local function which_key_options()
   return {
     preset = "modern",
-    plugins = {
-      spelling = {
-        enabled = true,
-        suggestions = 20,
-      },
-    },
     win = {
       border = "single",
-      padding = { 1, 2, 1, 2 },
     },
     layout = {
       width = {
-        min = 20,
         max = 50,
       },
-      spacing = 3,
     },
     spec = {
       { "<leader>r", group = "+config" },
@@ -65,12 +48,6 @@ local function gitsigns_options()
       topdelete = { text = "‾" },
       changedelete = { text = "~" },
       untracked = { text = "┆" },
-    },
-    signcolumn = true,
-    numhl = false,
-    linehl = false,
-    watch_gitdir = {
-      follow_files = true,
     },
     attach_to_untracked = true,
     on_attach = function(buffer)
@@ -134,7 +111,6 @@ local function setup_leap()
   -- leap.nvim replaces flash.nvim (which FFI-crashes on nvim nightly). No
   -- setup() needed; just the <Plug> mappings. Repo moved GitHub -> Codeberg.
   vim.keymap.set({ "n", "x", "o" }, "s", "<Plug>(leap)", { desc = "Leap" })
-  vim.keymap.set({ "n", "x", "o" }, "<leader>j", "<Plug>(leap)", { desc = "Leap" })
   vim.keymap.set("n", "S", "<Plug>(leap-from-window)", { desc = "Leap from window" })
 end
 

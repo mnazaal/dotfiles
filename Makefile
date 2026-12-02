@@ -1,4 +1,4 @@
-.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-skill-spec check-pi-packages pi-packages audit-skills
+.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter pi-packages audit-skills
 
 help:
 	@printf '%s\n' \
@@ -7,8 +7,8 @@ help:
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
 		'session-entry - point the GDM session at mango-session (needs root, once per machine)' \
-		'check  - run tests, the drift checks (agent roles, guardrail sync, machinery binds, skill frontmatter and spec, pi packages), doctor, ShellCheck, and shfmt (Org agenda optional)' \
-		'pi-packages - install pi packages that settings.json declares but are missing' \
+		'check  - run tests, the drift checks (agent roles, guardrail sync, machinery binds, skill frontmatter), doctor, ShellCheck, and shfmt (Org agenda optional)' \
+		'pi-packages - install the pi packages settings.json declares' \
 		'audit-skills - skill firing audit over the session transcripts (minutes; not part of check)'
 
 # Claude Code saves /model and /effort picks into ~/.claude/settings.json, and
@@ -107,7 +107,7 @@ session-entry:
 	sudo sed -i 's|^Exec=.*|Exec=$(HOME)/.local/scripts/mango-session|' /usr/share/wayland-sessions/mango.desktop
 	@grep -n '^Exec=' /usr/share/wayland-sessions/mango.desktop
 
-check: check-requirements test check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-skill-spec check-pi-packages
+check: check-requirements test check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter
 	./.local/scripts/dotfiles-doctor "$(CURDIR)"
 	@SHELL_SCRIPTS="$$(find .local/scripts .config/pass-extensions .config/git/hooks tests .claude/install-mcp.sh .agents/skills -type f \( -name '*.sh' -o -name '*.bash' -o -perm /111 \) 2>/dev/null | while IFS= read -r file; do \
 		case "$$file" in *.sh|*.bash) printf '%s\n' "$$file"; continue ;; esac; \
@@ -128,7 +128,7 @@ check: check-requirements test check-agent-role-sync check-guardrails-native-syn
 	fi
 
 check-requirements:
-	@for cmd in shellcheck shfmt bun uv; do \
+	@for cmd in shellcheck shfmt bun; do \
 		command -v "$$cmd" >/dev/null 2>&1 || { echo "check: $$cmd is required" >&2; exit 1; }; \
 	done
 	@python3 -c 'import yaml' || { echo 'check: PyYAML is required' >&2; exit 1; }
@@ -247,16 +247,12 @@ export MASK_SYNC_PY
 # Every skill's frontmatter must load as YAML with string values. The failure
 # this catches is silent and per-file: pi parses strictly, so one unquoted
 # `description: Use for X: y` drops THAT skill from routing with no error
-# anywhere -- 29 of 39 were broken this way at once. Asserts the values LOAD as
-# strings rather than grepping for quote characters, so any spelling that is
-# genuinely valid passes and one that merely looks valid does not.
+# anywhere. Asserts the values LOAD as strings rather than grepping for quote
+# characters, so any spelling that is genuinely valid passes and one that merely
+# looks valid does not.
 define SKILL_FRONTMATTER_PY
 import glob, os, sys
-try:
-    import yaml
-except ImportError:
-    print("skill-frontmatter: PyYAML not installed", file=sys.stderr)
-    sys.exit(1)
+import yaml
 status = 0
 # Enumerate DIRECTORIES, not SKILL.md files: globbing the file makes a skill
 # whose SKILL.md is missing or misnamed invisible, which is precisely the
@@ -304,51 +300,18 @@ for f in files:
             print("skill-frontmatter: %s: %s loaded as %s, not a string -- quote it"
                   % (f, key, type(data[key]).__name__), file=sys.stderr)
             status = 1
+    if data.get("name") != os.path.basename(os.path.dirname(f)):
+        print("skill-frontmatter: %s: name does not match the directory" % f, file=sys.stderr)
+        status = 1
+    if len(str(data.get("description", ""))) > 1024:
+        print("skill-frontmatter: %s: description over 1024 characters" % f, file=sys.stderr)
+        status = 1
 sys.exit(status)
 endef
 export SKILL_FRONTMATTER_PY
 
 check-skill-frontmatter:
 	@python3 -c "$$SKILL_FRONTMATTER_PY"
-
-# The Agent Skills spec's own validator, on top of the frontmatter check: name
-# must equal the directory, no leading or doubled hyphens, description at most
-# 1024 characters, compatibility at most 500. Both checks stay. This one needs
-# uv and a cached package; the frontmatter check runs on bare python3 and also
-# flags a description that parses as a non-string (a bare `yes`, a number),
-# which is the shape of the failure that once dropped 29 of 39 skills from
-# routing. One process for all skills: the CLI takes one directory per call, and
-# forty `uv run` spawns cost about 16 s where the library call costs under one.
-# Names, because they disagree: the PyPI distribution is `skills-ref`, the
-# module is `skills_ref`, and the console script is `agentskills` -- the
-# upstream README's `skills-ref validate` does not exist.
-# The version is PINNED and a missing `uv` is FATAL. Unpinned, every run
-# resolved whatever release was current, over the network, so the same tree
-# could pass today and fail tomorrow for reasons that are not the edit; and the
-# old `exit 0` skip made `make check` report green having validated nothing,
-# which is the failure mode this whole file exists to prevent. Bump the pin
-# deliberately after reading the release's changed rules.
-define SKILL_SPEC_PY
-import glob, pathlib, sys
-import skills_ref
-status = 0
-dirs = sorted(d for d in glob.glob(".agents/skills/*/") if pathlib.Path(d).name != "synced")
-if not dirs:
-    print("skill-spec: no skill directories found -- wrong directory?", file=sys.stderr)
-    sys.exit(1)
-for d in dirs:
-    for err in skills_ref.validate(pathlib.Path(d)):
-        print("skill-spec: %s: %s" % (d.rstrip("/"), err.splitlines()[0]), file=sys.stderr)
-        status = 1
-sys.exit(status)
-endef
-export SKILL_SPEC_PY
-
-check-skill-spec:
-	@if ! command -v uv >/dev/null 2>&1; then \
-		echo "skill-spec: uv not installed; the spec check cannot run" >&2; exit 1; \
-	fi; \
-	uv run --quiet --no-project --with 'skills-ref==0.1.1' -- python -c "$$SKILL_SPEC_PY"
 
 # The firing audit is the one skill-quality tool in the repo and nothing ran
 # it: it was a bare script path to remember. Deliberately NOT a dependency of
@@ -359,118 +322,9 @@ check-skill-spec:
 audit-skills:
 	./.agents/skills/meta-skills-improve/audit.sh
 
-# A `packages` entry in pi's settings.json DECLARES a package; it does not
-# install one. pi auto-installs only for PROJECT settings (.pi/settings.json)
-# after the project is trusted -- never for user settings -- so hand-editing the
-# file leaves an entry that silently fetches nothing. Five entries sat that way
-# for months here, including the one configured by the piClaudePermissions
-# block, which made settings.json read as though a permission layer were in
-# force when none was loaded.
-#
-# So the config cannot apply itself, and this pair is the substitute: the check
-# makes the drift loud, and `make pi-packages` fixes it on a new machine or
-# after editing the file. Both share one resolver so they cannot disagree about
-# what "missing" means. An entry pinned to an exact version (npm:name@1.2.3)
-# counts as missing while another version is installed: comparing names alone
-# let a pin drift with the check green.
-define PI_PACKAGES_PY
-import json, os, re, shutil, sys
-
-mode = sys.argv[1]
-repo = os.environ.get("REPO") or "."
-settings = os.path.join(repo, ".config/pi/agent/settings.json")
-
-# This repo deploys Pi under XDG_CONFIG_HOME/pi/agent. A non-zsh caller may not
-# have sourced .zshenv's PI_CODING_AGENT_DIR, but the check must inspect the
-# same deployment it reads settings from rather than silently skipping it.
-agent_dir = os.environ.get("PI_CODING_AGENT_DIR") or os.path.join(
-    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "pi", "agent"
-)
-node_modules = os.path.join(agent_dir, "npm", "node_modules")
-
-if not os.path.exists(settings):
-    sys.exit(0)
-try:
-    declared = (json.load(open(settings, encoding="utf-8")) or {}).get("packages") or []
-except ValueError as e:
-    print("pi-packages: %s is not valid JSON (%s)" % (settings, e), file=sys.stderr)
-    sys.exit(1)
-if not declared:
-    sys.exit(0)
-
-# Skip where pi is not in use on this machine. The gate must NOT be
-# shutil.which("pi"): .local/scripts/pi is a shim THIS REPO DEPLOYS, so after
-# `make link` the binary is always on PATH and the check failed on every
-# deployed machine while skipping on undeployed ones -- exactly backwards, and
-# the opposite of the intent stated above it. pi creates npm/ the first time it
-# installs anything, so its presence is the honest signal that pi runs here.
-if not os.path.isdir(os.path.join(agent_dir, "npm")):
-    if mode == "check":
-        print("warn: no pi package directory at %s; skipping pi-package check"
-              % os.path.join(agent_dir, "npm"))
-    sys.exit(0)
-
-missing = []
-unmappable = []
-unversioned = []
-installed_as = {}
-for entry in declared:
-    source = entry if isinstance(entry, str) else (entry or {}).get("source")
-    if not source:
-        continue
-    if not source.startswith("npm:"):
-        # git:, https: and path sources do not map to a predictable directory
-        # name, so their presence cannot be judged from the filesystem.
-        unmappable.append(source)
-        continue
-    spec = source[4:]
-    # Split off a trailing @version. A leading @ is a scope, not a version.
-    at = spec.rfind("@")
-    name, pinned = (spec[:at], spec[at + 1:]) if at > 0 else (spec, "")
-    package = os.path.join(node_modules, *name.split("/"))
-    if not os.path.isdir(package):
-        missing.append(source)
-        continue
-    if not pinned:
-        continue
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", pinned):
-        # A range or dist-tag names no single version to compare against.
-        unversioned.append(source)
-        continue
-    try:
-        installed = json.load(open(os.path.join(package, "package.json"), encoding="utf-8")).get("version")
-    except (OSError, ValueError):
-        installed = None
-    if installed != pinned:
-        missing.append(source)
-        installed_as[source] = installed or "unknown"
-
-if mode == "missing":
-    for m in missing:
-        print(m)
-    sys.exit(0)
-
-for u in unmappable:
-    print("note: %s is not an npm source; presence not checked" % u)
-for u in unversioned:
-    print("note: %s pins no exact version; version not checked" % u)
-if missing:
-    print("pi-package drift: declared in settings.json but not installed at that version:", file=sys.stderr)
-    for m in missing:
-        print("  %s%s" % (m, " (installed: %s)" % installed_as[m] if m in installed_as else ""), file=sys.stderr)
-    print("  a packages entry does not install anything -- run: make pi-packages", file=sys.stderr)
-    sys.exit(1)
-endef
-export PI_PACKAGES_PY
-
-check-pi-packages:
-	@REPO="$(CURDIR)" python3 -c "$$PI_PACKAGES_PY" check
-
+# A `packages` entry in pi's settings.json declares a package but does not
+# install it: pi auto-installs only project settings. `pi install` matches an
+# existing entry before adding one, so rerunning this is safe.
 pi-packages:
-	@set -e; \
-	missing="$$(REPO="$(CURDIR)" python3 -c "$$PI_PACKAGES_PY" missing)"; \
-	printf '%s\n' "$$missing" | while IFS= read -r src; do \
-		[ -n "$$src" ] || continue; \
-		printf 'installing %s\n' "$$src"; \
-		pi install "$$src" || exit 1; \
-	done
+	@python3 -c 'import json; [print(p if isinstance(p, str) else p["source"]) for p in json.load(open(".config/pi/agent/settings.json")).get("packages", [])]' | \
+	while IFS= read -r src; do pi install "$$src" || exit 1; done

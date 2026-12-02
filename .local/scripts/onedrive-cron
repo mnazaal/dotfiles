@@ -10,9 +10,7 @@ set -euo pipefail
 # Logging is not passed here — `enable_logging` and `log_dir` in the tracked
 # config send it to ~/.local/state/onedrive/, which is what cron needs given it
 # has no terminal to write to.
-# Overridable so this is testable, and so it can be pointed at a different
-# build without editing the script.
-ONEDRIVE_BIN="${ONEDRIVE_BIN:-/usr/bin/onedrive}"
+ONEDRIVE_BIN=/usr/bin/onedrive
 ONEDRIVE_CONFIG="$HOME/.config/onedrive/config"
 
 # Ubuntu 24.04 ships curl 8.5.0, which upstream lists as carrying HTTP/2 defects
@@ -27,7 +25,7 @@ ONEDRIVE_CONFIG="$HOME/.config/onedrive/config"
 # libraries: this puts the directory on LD_LIBRARY_PATH for this process only,
 # rather than changing library resolution everywhere. Guarded on the directory
 # existing, so the script still works before the build has been done.
-CURL_PREFIX="${CURL_PREFIX:-$HOME/.local/opt/curl}"
+CURL_PREFIX="$HOME/.local/opt/curl"
 if [[ -d "$CURL_PREFIX/lib" ]]; then
 	export LD_LIBRARY_PATH="$CURL_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi

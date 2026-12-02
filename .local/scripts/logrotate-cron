@@ -18,9 +18,6 @@ DESCRIPTION:
 
   Options are passed through, so `logrotate-cron -f` forces a rotation and
   `logrotate-cron -d` shows what it would do without doing it.
-
-ENVIRONMENT:
-  LOGROTATE_CONF   config to use (default ~/.config/logrotate.conf)
 EOF
 }
 
@@ -29,7 +26,7 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
 	exit 0
 fi
 
-CONF="${LOGROTATE_CONF:-$HOME/.config/logrotate.conf}"
+CONF="$HOME/.config/logrotate.conf"
 STATE="$HOME/.local/state/logrotate.status"
 # /usr/sbin is not on cron's PATH, so name it outright rather than resolving it.
 LOGROTATE=/usr/sbin/logrotate

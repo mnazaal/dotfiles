@@ -78,7 +78,6 @@
     # git-delta needs to be installed on system
     pager = delta
     hooksPath = ~/.config/git/hooks
-    excludesFile = ~/.config/git/ignore
 [interactive]
     diffFilter = delta --color-only
 [delta]
@@ -88,7 +87,6 @@
     autoSetupRemote = true
     followTags = true
 [pull]
-    rebase = false
     # Never let a pull invent a merge commit; diverged means rebase by hand.
     ff = only
 [fetch]

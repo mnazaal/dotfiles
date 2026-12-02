@@ -104,7 +104,6 @@ and leave the row here.
 - Partial checks presented as full proof.
 - Golden-snapshot or self-referential test (reuses the code's own helpers/output) treated as correctness evidence — it guards regressions, it does not prove correctness.
 - Re-deriving a property of an existing run from *assumed* or *default* inputs and trusting the result — the run's own recorded config (`params.json`, resolved config, manifest) is the source of truth; recomputing with a guessed upstream parameter launders an assumption into apparent evidence.
-- Background watcher loops left running after the watched command exits (`pgrep -f "x"` self-matches its own argv and never terminates).
 - Recommending configuration from a truncated `--help`/docs read — dump the full option surface and read all of it before advising which flags to set.
 - Closing a finding you repaired in the same pass, or treating the reviewer's finding list as the scope of the re-review.
 - Timing a command without asserting it did the work — a broken run is the fastest run, so a surprisingly fast variant is a failure until proven otherwise.

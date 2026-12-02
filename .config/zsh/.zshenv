@@ -19,7 +19,6 @@ export MANPAGER="sh -c 'col -bx | (command -v bat >/dev/null 2>&1 && bat --pagin
 export COLORTERM=truecolor
 export GPG_TTY=$TTY
 
-export TMPDIR="${TMPDIR:-/tmp}"
 export XCURSOR_PATH="/usr/share/icons:/usr/share/themes:$XDG_DATA_HOME/icons:$XDG_DATA_HOME/themes"
 export RUSTUP_HOME="$XDG_DATA_HOME/rustup"
 export CARGO_HOME="$XDG_DATA_HOME/cargo"
@@ -29,7 +28,7 @@ export PASSWORD_STORE_ENABLE_EXTENSIONS=true
 # it previously pointed at an untracked ~/.local/share/password-store dir,
 # so the tracked obfs extension was never loadable.
 export PASSWORD_STORE_EXTENSIONS_DIR="$XDG_CONFIG_HOME/pass-extensions"
-export BASH_COMPLETION_USER_DIR="$XDG_DATA_HOME/bash-completion/completions"
+export BASH_COMPLETION_USER_DIR="$XDG_DATA_HOME/bash-completion"
 export PYTHON_HISTORY="$XDG_STATE_HOME/python_history"
 export PYTHONPYCACHEPREFIX="$XDG_CACHE_HOME/python"
 export PYTHONUSERBASE="$XDG_DATA_HOME/python"
@@ -40,7 +39,6 @@ export NPM_CONFIG_INIT_MODULE="$XDG_CONFIG_HOME/npm/config/npm-init.js"
 export NPM_CONFIG_CACHE="$XDG_CACHE_HOME/npm"
 export BUN_INSTALL="$XDG_DATA_HOME/bun"
 export BROWSER="firefox"
-export GOROOT="$HOME/.local/go"
 export GOPATH="$XDG_DATA_HOME/go"
 export GOMODCACHE="$XDG_CACHE_HOME/go/mod"
 export KERAS_HOME="$XDG_STATE_HOME/keras"

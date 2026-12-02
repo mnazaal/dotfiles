@@ -11,9 +11,6 @@
 
 window#waybar {
     padding-left: 8px;
-}
-
-#waybar {
     color: @text;
     background-color: @base;
 }

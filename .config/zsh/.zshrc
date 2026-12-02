@@ -15,7 +15,6 @@ setopt HIST_FIND_NO_DUPS
 setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_REDUCE_BLANKS
 setopt HIST_IGNORE_SPACE
-setopt HIST_EXPIRE_DUPS_FIRST
 setopt SHARE_HISTORY
 setopt NUMERIC_GLOB_SORT
 
@@ -115,29 +114,17 @@ typeset -U PATH
 __pi_shell_readonly_prompt='Answer for shell use in at most 6 lines. Give the command or answer first, then at most three short bullets. No headings, no preamble, no code fences unless the answer is multi-line.'
 __pi_shell_command_prompt='Convert the user intent into exactly one safe Linux shell command. Output only the command. No markdown. No explanation. Do not execute anything.'
 
+__pi_shell_flags=(-p --offline --no-tools --no-context-files --no-extensions
+    --no-skills --no-prompt-templates --thinking off
+    --model openrouter/deepseek/deepseek-v4.1-flash)
+
 function '?' {
-    pi -p --offline --no-tools \
-        --no-context-files \
-        --no-extensions \
-        --no-skills \
-        --no-prompt-templates \
-        --thinking off \
-        --model openrouter/deepseek/deepseek-v4.1-flash \
-        --system-prompt "$__pi_shell_readonly_prompt" \
-        "$*"
+    pi "${__pi_shell_flags[@]}" --system-prompt "$__pi_shell_readonly_prompt" "$*"
 }
 
 function ',' {
     local command
-    command="$(pi -p --offline --no-tools \
-        --no-context-files \
-        --no-extensions \
-        --no-skills \
-        --no-prompt-templates \
-        --thinking off \
-        --model openrouter/deepseek/deepseek-v4.1-flash \
-        --system-prompt "$__pi_shell_command_prompt" \
-        "$*")" || return $?
+    command="$(pi "${__pi_shell_flags[@]}" --system-prompt "$__pi_shell_command_prompt" "$*")" || return $?
     print -r -- "$command"
     [[ -n "$command" ]] && print -z -- "$command"
 }

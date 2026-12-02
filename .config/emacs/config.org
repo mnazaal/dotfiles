@@ -56,14 +56,12 @@ need separate review; changing the policy does not remove them.
   (auto-revert-verbose nil)
   (auto-revert-interval 1)
   (max-lisp-eval-depth 10000) ;; For Magit
-  (display-time-format "%H:%M")
   (use-short-answers t)
   (help-window-select t)
   (ring-bell-function 'ignore)
   (warning-minimum-level :warning)
   ;; No byte-compile warning pops up, this config's own included; they stay in *Compile-Log*.
   (warning-suppress-types '((bytecomp)))
-  (trash-directory "~/.local/share/Trash/") ;; TODO Figure out how to make deletions via Tramp not be sent to local trash directory
   (delete-by-moving-to-trash t)
   (backup-by-copying t)
   (version-control t)
@@ -71,7 +69,6 @@ need separate review; changing the policy does not remove them.
   (kept-new-versions 5)
   (kept-old-versions 5)
   (vc-make-backup-files t)
-  (epa-file-cache-passphrase-for-symmetric-encryption t)
   (epa-file-select-keys 'silent)
   (epg-pinentry-mode 'loopback)
   :config
@@ -161,8 +158,6 @@ Desiderata:
                          ("nongnu" . "https://elpa.nongnu.org/nongnu/")
                          ("melpa"  . "https://melpa.org/packages/")))
 (package-initialize)
-
-(require 'use-package)
 
 (setq use-package-always-ensure t)
 #+end_src
@@ -395,7 +390,6 @@ the entry is still in the kill ring, so it is recoverable with =C-y=.
   :hook
   (org-mode . (lambda () (setq-local evil-shift-width 2)))
   :custom
-  (org-directory (expand-file-name "~/org"))
   (org-archive-location (expand-file-name "archive/%s_archive::" org-directory))
   (org-preview-latex-image-directory (expand-file-name "var/ltximg/" user-emacs-directory))
   (org-pretty-entities t)
@@ -926,7 +920,6 @@ Directory management.
   :custom
   (dired-recursive-deletes 'always)
   (dired-recursive-copies 'always)
-  ;; (dired-kill-when-opening-new-dired-buffer t)
   (dired-omit-files "^\\.[^.].*")
   (dired-omit-size-limit nil)
   (dired-listing-switches "-aBhoD --group-directories-first"))
@@ -997,9 +990,7 @@ Some tips and tricks of using TRAMP is detailed in [[https://willschenk.com/arti
   :defer t
   :config
   (add-to-list 'tramp-remote-path 'tramp-own-remote-path)
-  (add-to-list 'tramp-remote-path "~/.local/bin")
-  (tramp-set-completion-function "ssh"
-                                 '((tramp-parse-sconfig "~/.ssh/config"))))
+  (add-to-list 'tramp-remote-path "~/.local/bin"))
 #+end_src
 
 ** zotra                                               :reference_management:
@@ -1124,7 +1115,6 @@ Keybindings are based on suggestions from the =consult= documentation.
   ("M-y"   . consult-yank-pop)
   ("M-s r" . consult-ripgrep)
   ("M-s d" . consult-fd)
-  ("M-s l" . consult-line)
   ("M-s F" . consult-recent-file)
   ("M-g f" . consult-flymake) ;; For programming diagnostics
   ("M-g i" . consult-imenu)
@@ -1267,11 +1257,6 @@ If the target is a file suggestion in the minibuffer, we can use embark to delet
 #+begin_src emacs-lisp
 (use-package embark-consult
   :after (embark consult))
-#+end_src
-
-** nerd-icons                                                        :visual:
-#+begin_src emacs-lisp
-(use-package nerd-icons)
 #+end_src
 
 ** nerd-icons-completion                                             :visual:
@@ -1610,7 +1595,6 @@ itself.
 #+begin_src emacs-lisp
 (use-package python
   :ensure nil
-  :interpreter ("python3" . python-mode)
   :custom
   (python-indent-guess-indent-offset nil)
   :hook
@@ -1645,8 +1629,6 @@ so =:json-false= is required — plain =nil= would serialise as an empty object.
   (add-to-list 'eglot-server-programs
                '((python-mode python-ts-mode) . ("pyright-langserver" "--stdio")))
   (add-to-list 'eglot-server-programs
-               '((sh-mode bash-ts-mode) . ("bash-language-server" "start")))
-  (add-to-list 'eglot-server-programs
                '((markdown-mode org-mode latex-mode LaTeX-mode) . ("harper-ls" "--stdio")))
   ;; Defaults to t, which lets pyright have eglot `find -type d' over
   ;; site-packages and typeshed: thousands of inotify watches, rebuilt on every
@@ -1676,8 +1658,7 @@ Nothing turns this on: run =M-x apheleia-mode= to format a buffer on save.
   :config
   (setf (alist-get 'python-mode    apheleia-mode-alist) '(ruff-isort ruff))
   (setf (alist-get 'python-ts-mode apheleia-mode-alist) '(ruff-isort ruff))
-  (setf (alist-get 'sh-mode        apheleia-mode-alist) '(shfmt))
-  (setf (alist-get 'bash-ts-mode   apheleia-mode-alist) '(shfmt)))
+  (setf (alist-get 'sh-mode        apheleia-mode-alist) '(shfmt)))
 #+end_src
 
 ** dape                                                              :coding:
@@ -1689,9 +1670,6 @@ Python debugger via Debug Adapter Protocol. Requires =debugpy=.
 #+begin_src emacs-lisp
 (use-package dape
   :bind-keymap ("C-c d" . dape-global-map)
-  :custom
-  ;; Put dape's command map under C-c d (matches the old dap-mode prefix).
-  (dape-key-prefix (kbd "C-c d"))
   :bind
   (:map dape-global-map
         ;; Overrides dape-info on "i"; the rest of dape-global-map is left at its defaults.
@@ -1708,7 +1686,6 @@ Python debugger via Debug Adapter Protocol. Requires =debugpy=.
 ** vim-tab-bar                                                       :visual:
 #+begin_src emacs-lisp
 (use-package vim-tab-bar
-  :commands vim-tab-bar-mode
   :hook
   (after-init . vim-tab-bar-mode))
 #+end_src
@@ -2173,23 +2150,6 @@ See [[https://www.reddit.com/r/emacs/comments/okfw91/notmuch_with_multiple_inbox
 #+begin_src emacs-lisp
 (use-package ol-notmuch
   :after org)
-#+end_src
-
-** notmuch-maildir                                                    :email:
-A bare =use-package= with only =:vc= gives use-package no deferral trigger, so
-this block loaded at startup and dragged all of =notmuch= in with it. It has
-nothing to offer outside a notmuch buffer, so it now waits for one.
-
-When this was measured, 2026-09-19 over six interleaved paired runs, it saved
-nothing, within noise either way: [[*ol-notmuch][ol-notmuch]] is =:after org=, [[*org][org]] still
-loaded at startup then, and ol-notmuch =require='s notmuch -- so notmuch arrived
-anyway and this block's =:after= fired immediately. The 231ms payoff appears only
-in a configuration where org is also deferred, which [[*org][org]] now is.
-
-#+begin_src emacs-lisp
-(use-package notmuch-maildir
-  :vc (:url "https://github.com/emacsmirror/notmuch-maildir" :branch "master")
-  :after notmuch)
 #+end_src
 
 ** notmuch-transient                                                  :email:

@@ -34,8 +34,3 @@ both learned by being bitten:
   and delete what turned out wrong rather than leaving it beside its correction.
   Reserve additions for facts that will still matter in a month. If the index
   passes roughly 60 lines, spend a pass merging before adding.
-
-## Style
-
-Default to concise, high-signal output: bullets, tight phrasing, expand only when
-asked.

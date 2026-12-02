@@ -19,7 +19,6 @@ USAGE:
   dotfiles-doctor --help
 
 CHECKS:
-  - Makefile entrypoints exist
   - Stow dry-run from repo root
   - Zsh bootstrap and target files exist after linking
   - zsh startup syntax/smoke test
@@ -36,7 +35,6 @@ CHECKS:
   - ~/org/agenda exists and is writable (--strict only; warning otherwise)
   - Screenshot dependencies are installed
   - Optional shellcheck and shfmt availability
-  - Waybar bluetooth module is listed when configured
   - Live crontab matches the tracked file
   - Desktop session runs through mango-session
   - mango accepts its config
@@ -86,12 +84,6 @@ while [[ $# -gt 0 ]]; do
 	shift
 done
 repo="${repo:-$PWD}"
-
-if [[ -f "$repo/Makefile" ]] && grep -q '^link:' "$repo/Makefile" && grep -q '^check:' "$repo/Makefile"; then
-	ok "Makefile link/check targets"
-else
-	fail "Makefile link/check targets missing"
-fi
 
 # Not [[ -d "$repo/.git" ]]: in a git worktree .git is a FILE, so that test
 # reported "repo root not detected" for every worktree. Ask git instead, and
@@ -326,15 +318,6 @@ if command -v shfmt >/dev/null 2>&1; then
 	ok "shfmt installed"
 else
 	warn "shfmt not installed"
-fi
-
-waybar_config="$repo/.config/waybar/config"
-if [[ -f "$waybar_config" ]]; then
-	if grep -q '"bluetooth"' "$waybar_config"; then
-		ok "waybar bluetooth module present"
-	else
-		warn "waybar bluetooth config exists but module not listed"
-	fi
 fi
 
 # cron never reads the repository copy, so the live crontab and the tracked

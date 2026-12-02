@@ -5,7 +5,7 @@ mode="${1:-full}"
 dir="$HOME/Pictures/screenshots"
 log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/mango"
 log="$log_dir/screenshot.log"
-PATH="$HOME/.local/bin:$HOME/.local/scripts:$PATH"
+PATH="$HOME/.local/bin:$PATH"
 export PATH
 
 mkdir -p "$dir" "$log_dir"

@@ -17,14 +17,8 @@ local function parsers()
   }
 end
 
-local function options()
-  return {
-    install_dir = vim.fn.stdpath("data") .. "/site",
-  }
-end
-
 function M.setup()
-  require("nvim-treesitter").setup(options())
+  require("nvim-treesitter").setup()
   require("nvim-treesitter").install(parsers())
 
   -- The main-branch rewrite no longer enables highlighting/indent from setup();

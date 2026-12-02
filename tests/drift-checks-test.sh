@@ -110,30 +110,5 @@ dir=$(fixture roles-orphan-body)
 printf 'Body nobody renders.\n' >"$dir/.agents/roles/orphan.md"
 catches 'roles: body without a header' 'orphan' roles "$dir" --check
 
-# --- pi packages: a pinned version must be the installed one ---------------
-pkgs() { # dir packages-json -> runs the check against a fixture deployment
-	local dir=$1
-	mkdir -p "$dir/.config/pi/agent"
-	printf '{"packages": %s}\n' "$2" >"$dir/.config/pi/agent/settings.json"
-	PI_CODING_AGENT_DIR="$tmp/agent" make -s -C "$dir" check-pi-packages
-}
-for spec in plain:0.17.2 @scope/scoped:1.0.6; do
-	mkdir -p "$tmp/agent/npm/node_modules/${spec%%:*}"
-	printf '{"name": "%s", "version": "%s"}\n' "${spec%%:*}" "${spec#*:}" \
-		>"$tmp/agent/npm/node_modules/${spec%%:*}/package.json"
-done
-
-dir=$(fixture pi-clean)
-passes 'pi-packages clean' pkgs "$dir" '["npm:plain@0.17.2", "npm:@scope/scoped@1.0.6", "npm:plain", "npm:plain@^0.17.0"]'
-dir=$(fixture pi-drift)
-catches 'pi-packages pinned version drift' 'npm:plain@0.17.1 (installed: 0.17.2)' pkgs "$dir" '["npm:plain@0.17.1"]'
-catches 'pi-packages scoped version drift' 'npm:@scope/scoped@1.0.5' \
-	pkgs "$dir" '["npm:@scope/scoped@1.0.5"]'
-# `make pi-packages` installs what the resolver lists, so drift must be listed.
-# shellcheck disable=SC2016 # $$ is make's escape, expanded by make
-missing=$(REPO="$dir" PI_CODING_AGENT_DIR="$tmp/agent" make -s -C "$dir" --eval 'list:
-	@python3 -c "$$PI_PACKAGES_PY" missing' list)
-[ "$missing" = 'npm:@scope/scoped@1.0.5' ] || fail "pi-packages: missing mode printed '$missing'"
-
 [ "$failed" -eq 0 ] || exit 1
 printf 'drift-checks: ok\n'

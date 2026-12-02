@@ -144,12 +144,4 @@ Route each; do not fix silently.
 
 ## Related Skills
 
-- `research-session` for choosing what to do next, once oriented.
-- `session-handoff` when a handoff artifact exists to resume from.
 - `context-project-docs` for the canonical documents this repairs.
-- `research-run` for a result whose verdict is still open.
-- `research-plan` for persisting a decision that turned out to be unowned.
-- `critique-argument` for attacking a claim rather than understanding it.
-- `research-paper` / `research-map` when the subject is an external paper and
-  its released code rather than a project record.
-- `understand-codebase` for the same loop aimed at code.

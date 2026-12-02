@@ -2,7 +2,6 @@
 .venv*
 .agent-shell
 .ai.code.files
-.lean-ctx
 .kiro
 openspec
 

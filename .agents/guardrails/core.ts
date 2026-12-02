@@ -668,9 +668,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
   const GLOB_GIT_READERS = new Set<string>(sp.protected_glob_git_readers ?? []);
   const LATEX_ENGINES = new Set(["latex", "pdflatex", "lualatex", "xelatex", "latexmk"]);
   const ENGINE_FLAGS = /^-(interaction=\w+|halt-on-error|file-line-error|synctex=-?\d+|recorder|draftmode|no-shell-escape|pdf|pdflua|pdfxe|lualatex|xelatex|dvi|ps|f|g|silent|quiet|(output-directory|outdir|auxdir|aux-directory|jobname)=[\p{L}\p{N}_.\/+-]+)$/u;
-  // Only an explicit `false` disables machinery protection: an absent or
-  // malformed setting must not read as an unprotected default.
-  const machinery: string[] = perAgent(sp.machinery_enabled, agent) !== false ? [...(sp.machinery ?? [])] : [];
+  const machinery: string[] = [...(sp.machinery ?? [])];
   const segments = new Set<string>(sp.sensitive_segments ?? []);
   // Bash-only relaxation. Typed write/edit tool calls still consult `machinery`
   // in every mode, and credentials are never relaxed in any mode.

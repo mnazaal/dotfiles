@@ -165,10 +165,9 @@
   "effortLevel": "high",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "high",
       "autoCompactWindow": 500000
     },
-    "claude-fable-5-1": {
+    "claude-fable-5-2": {
       "effortLevel": "high",
       "autoCompactWindow": 500000
     }

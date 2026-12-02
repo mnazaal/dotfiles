@@ -26,14 +26,14 @@ Run the full repository checks (tests, drift checks, doctor, linters) with:
 make check
 #+end_src
 
-=make check= requires ShellCheck, shfmt, bun, uv and PyYAML; missing tools or formatting
+=make check= requires ShellCheck, shfmt, bun and PyYAML; missing tools or formatting
 drift fail the full check rather than being skipped. The isolated =make test=
 needs only bun of those. =make check= expects the
 managed links created by =make link=. It warns when
 the intentionally untracked =~/org/agenda= is absent; require it explicitly
 with =dotfiles-doctor --strict=.
 
-Remove the links owned by this repository, that settings copy with its whole directory, and the crontab with the command below. If the jobs in the live crontab differ from the tracked file, it refuses and removes nothing:
+Remove the links owned by this repository, that settings copy with its whole directory, and the crontab with the command below:
 #+begin_src bash
 make clean
 #+end_src
