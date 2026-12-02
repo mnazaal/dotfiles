@@ -159,3 +159,6 @@ if [[ -o interactive ]] &&
     tmux start-server 2>/dev/null
     tmux attach-session -d 2>/dev/null || tmux new-session -s main
 fi
+
+# bun completions
+[ -s "$BUN_INSTALL/_bun" ] && source "$BUN_INSTALL/_bun"
