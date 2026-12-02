@@ -174,7 +174,7 @@ local repos = {
   rofi = { url = "https://github.com/davatorium/rofi.git", targets = meson },
   -- scenefx 0.5 pins wlroots-0.20 (>=0.20.0 <0.21.0); needs the prefix
   -- wlroots-0.20.pc, so read local_pkg_config.
-  scenefx = { url = "https://github.com/wlrfx/scenefx.git", targets = lib.meson({ clean_root_build = true, pkg_config_path = local_pkg_config }) },
+  scenefx = { url = "https://github.com/wlrfx/scenefx.git", targets = lib.meson({ clean_root_build = true, checkout = "85c13cbf074f56d4ab7cf97cb42ba1643e922e09", pkg_config_path = local_pkg_config }) },
   sioyek = {
     url = "https://github.com/ahrm/sioyek",
     targets = lib.target({
