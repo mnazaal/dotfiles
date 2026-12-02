@@ -5,12 +5,6 @@ description: "Use for good morning, start my day, plan my day, daily briefing, o
 
 # Skill: Plan Day
 
-## Purpose
-
-Start the day by turning the Org store into a small, realistic plan.
-
-Use when the user wants a morning brief, daily startup, daily plan, or next-action recommendation for today.
-
 ## Sources
 
 The global instructions name the agenda directory and say which file plays
@@ -41,12 +35,8 @@ was captured, not that nothing is pending.
 - Prefer a small daily plan: 1–3 must-do items plus a short backup list.
 - Do not mutate Org files, reschedule tasks, mark TODOs done, or create daily
   notes.
-- Ask only for missing context that materially changes today's plan.
-- When the brief runs on a schedule rather than by request: key it to the
-  intended calendar date, not the run time; after a gap produce one current
-  brief, never one per missed day; skip if today's brief artifact already
-  exists; and record a skipped or caught-up day in the brief itself rather
-  than staying silent about it.
+- Ask only for missing context that materially changes today's plan
+  (`plan-interview` when goals are too ambiguous to plan at all).
 
 ## Workflow
 
@@ -101,15 +91,3 @@ SCHEDULED: <YYYY-MM-DD day>
 ### If Deep Work Window
 ...
 ````
-
-## Routing
-
-- Use `decide-priority` when ranking competing tasks or parking some.
-- Use `plan-interview` when today's constraints or goals are too ambiguous to plan directly.
-- Use `research-run` when today's next action is experiment/log/result follow-up.
-- Use `dev-*` or `debug-*` only after a concrete software task or bug is selected.
-- Use `dev-verification` when checking whether a claimed status is actually complete.
-
-## Anti-Patterns
-
-- Starting implementation before the day plan is confirmed.

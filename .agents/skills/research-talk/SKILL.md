@@ -12,9 +12,6 @@ cannot scroll back. A paper is an argument delivered to a reader who can. Most
 bad research decks are a paper redrawn — the structure that works on the page is
 exactly what fails in a room.
 
-This skill owns the content and its order. It does not own the file format, the
-chart encoding, or the claims themselves.
-
 ## Rules
 
 - **The title states the finding, not the topic.** "Sparse priors cut sample
@@ -77,17 +74,7 @@ seconds before deciding to stay.
 
 ## Anti-Patterns
 
-- Topic titles ("Method", "Experiments", "Results") — they say where you are in
-  the deck, not what it shows.
-- Adding a visual to a slide because a slide should have one. An exhibit that
-  fails the two-way test is worse than white space.
 - Bullet lists the speaker reads aloud; the audience reads faster than you talk
   and then attends to neither.
 - The paper's figure order as the talk's order. The paper builds to the result;
   a talk usually opens with it.
-
-## Related Skills
-
-- `dev-viz` for the exhibits themselves and the shared style module.
-- `research-manuscript-workflow` for the claims and numbers a talk restates.
-- `research-protocol` for anything cited on a slide.
