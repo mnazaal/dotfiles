@@ -1,12 +1,7 @@
 {
   "providers": {
     "openai-codex": {
-      "baseUrl": "http://127.0.0.1:8787/v1",
-      "modelOverrides": {
-        "gpt-6-luna": {
-          "contextWindow": 1050000
-        }
-      }
+      "baseUrl": "http://127.0.0.1:8787/v1"
     }
   }
 }
