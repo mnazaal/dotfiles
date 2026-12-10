@@ -1,6 +1,6 @@
 {
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6-sol",
+  "defaultProvider": "opencode-go",
+  "defaultModel": "deepseek-v4.1-flash",
   "defaultThinkingLevel": "high",
   "tuiMode": "fullscreen",
   "hideThinkingBlock": false,
@@ -18,7 +18,6 @@
     "npm:@ogulcancelik/pi-minimal-footer"
   ],
   "lastChangelogVersion": "1.8.0",
-  "enableInstallTelemetry": false,
   "piClaudePermissions": {
     "defaultMode": "bypassPermissions",
     "allowCatastrophic": false,
