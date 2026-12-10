@@ -37,8 +37,21 @@ Use when unclear scope, assumptions, dependencies, risks, acceptance criteria, o
   sampler mix, what shape comes out, how long is one epoch — it is not the
   user's to answer. Run the smallest throwaway probe in the scratchpad, then
   report the observation instead of the question. Ask only for preference or
-  direction calls no probe can settle.
+  direction calls no probe can settle. A probe that a mechanism runs answers
+  "can it", not "should it": when options differ in a design property (equal
+  programs give equal results, nothing added to the user's data, no reliance
+  on a dependency's internals), probe that property.
 - Resolve blocking assumptions before implementation details.
+- Before writing options, search the project's decision record for a standing
+  decision that already answers the question. When the project states a design
+  frame (e.g. functional programming), build each option from it rather than
+  checking a mechanism against it afterwards; drop an option that breaks it.
+- After the user rejects an option, name the principle their objection invokes
+  and derive the next options from it. A patch to the rejected mechanism that
+  answers only the quoted words starts a chain of rejections.
+- Record answers item by item. A recommendation accepted in a bundle ("go with
+  your recommendations") is logged as agent-recommended and accepted in bulk,
+  so it is never later quoted as the user's own decision.
 - Prefer concrete decisions over open-ended brainstorming.
 - If the user reaches for a vague or overloaded term (e.g. "account" when
   Customer vs. User is ambiguous), stop and ask which precise meaning they
@@ -74,7 +87,9 @@ one fixed shape, in chat and in a structured question tool alike:
 2. **The options**, as a short lettered list — a, b, c — each letter paired
    with a name so an answer can say "(b) the soft hook" unambiguously. Each
    option gets one line of what choosing it means, and its main pro and con.
-   Include "other/neither" only when it is a real option. When one question
+   Include "other/neither" only when it is a real option. In a code design
+   question each option shows the code the user would write, and every name
+   in it is defined in the same message. When one question
    covers several items, each option states what happens to each item, and
    any equivalence the question claims between options is checked per item
    before it is written.
