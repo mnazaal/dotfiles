@@ -16,7 +16,18 @@ vim.api.nvim_create_autocmd("BufReadPost", {
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = augroup,
   callback = function()
-    vim.hl.on_yank({ higroup = "IncSearch", timeout = 150 })
+    vim.hl.hl_op({ higroup = "IncSearch", timeout = 150 })
+  end,
+})
+
+-- Prose filetypes: wrap and spell.
+vim.api.nvim_create_autocmd("FileType", {
+  group = augroup,
+  pattern = { "gitcommit", "markdown", "text" },
+  callback = function()
+    vim.opt_local.wrap = true
+    vim.opt_local.linebreak = true
+    vim.opt_local.spell = true
   end,
 })
 

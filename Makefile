@@ -58,7 +58,7 @@ clean: clean-cron
 	@if [ "$$(readlink "$(HOME)/.claude/settings.json")" = "$(CLAUDE_SETTINGS_DIR)/settings.json" ]; then rm "$(HOME)/.claude/settings.json"; fi
 	@if [ -d "$(CLAUDE_SETTINGS_DIR)" ]; then chmod u+w "$(CLAUDE_SETTINGS_DIR)" && rm -rf "$(CLAUDE_SETTINGS_DIR)"; fi
 	@if [ "$$(readlink "$(HOME)/.claude/skills")" = "../.agents/skills" ]; then rm "$(HOME)/.claude/skills"; fi
-	@cd "$(CURDIR)" && find . -mindepth 1 -depth -type d | sed 's|^\./||' | \
+	@cd "$(CURDIR)" && find . -mindepth 1 -path ./.git -prune -o -type d -print | LC_ALL=C sort -r | sed 's|^\./||' | \
 		while IFS= read -r dir; do rmdir "$(HOME)/$$dir" 2>/dev/null || true; done
 	@if [ -n "$(DEEP)" ]; then \
 		DOTFILES="$(CURDIR)" find "$(HOME)" \
@@ -66,46 +66,15 @@ clean: clean-cron
 			-type l -exec sh -c 'for link do target=$$(readlink -m "$$link"); case "$$target" in "$$DOTFILES"/*) rm "$$link"; rmdir -p --ignore-fail-on-non-empty "$${link%/*}" 2>/dev/null || true;; esac; done' sh {} +; \
 	fi
 	@if [ "$(HOME)" = "$$(getent passwd "$$(id -un)" | cut -d: -f6)" ] && command -v crontab >/dev/null 2>&1 && crontab -l >/dev/null 2>&1; then \
+		mkdir -p "$(HOME)/.cache" && \
 		flock "$(HOME)/.cache/crontab-sync.lock" crontab -r && echo 'clean: removed the crontab that make cron installed'; \
 	fi
 
-# Mirror cron, which installs the tracked file as the WHOLE crontab: clean
-# removes it. clean-cron runs first and refuses, changing nothing, when the live
-# crontab is not the tracked one, so a hand-added job is never deleted. The
-# crontab -r comes after unstowing: removing crontab-sync's link first means the
-# every-15-minutes sync job cannot reinstall the schedule in between, and the
-# lock waits out a sync already running. Reads the
-# repository copy, which a previous clean cannot have unlinked. On fixture
-# homes, crontab is the real user's even when HOME points at a fixture, so never
-# touch it there.
-define CRON_CLEAN_CHECK_PY
-import os, subprocess, sys
-from pathlib import Path
-def entries(text):
-    return {line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")}
-tracked = entries(Path(os.environ["CRON_FILE"]).read_text())
-live = subprocess.run(["crontab", "-l"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
-if live.returncode:
-    if live.stderr.startswith("no crontab for "):
-        sys.exit(0)
-    print("clean: cannot read the live crontab; refusing to remove links", file=sys.stderr)
-    sys.exit(1)
-active = entries(live.stdout)
-if active and active != tracked:
-    print("clean: the live crontab differs from .local/cron; refusing to remove it and the links", file=sys.stderr)
-    for line in sorted(tracked - active):
-        print(f"  tracked but not live: {line}", file=sys.stderr)
-    # Not printed: a hand-added job may carry a credential.
-    if active - tracked:
-        print(f"  {len(active - tracked)} live job(s) not in .local/cron; see 'crontab -l'", file=sys.stderr)
-    print("  move hand-added jobs into .local/cron or remove them, then rerun", file=sys.stderr)
-    sys.exit(1)
-endef
-export CRON_CLEAN_CHECK_PY
-
+# Refuses, changing nothing, when the live crontab is not .local/cron. Skipped on
+# fixture homes: crontab is the real user's whatever HOME says.
 clean-cron:
 	@if [ "$(HOME)" = "$$(getent passwd "$$(id -un)" | cut -d: -f6)" ] && command -v crontab >/dev/null 2>&1; then \
-		CRON_FILE="$(CURDIR)/.local/cron" python3 -c "$$CRON_CLEAN_CHECK_PY"; \
+		CRON_FILE="$(CURDIR)/.local/cron" python3 tests/check-cron-clean.py; \
 	fi
 
 # The one piece of this deployment that cannot be declarative: GDM reads only
@@ -125,8 +94,8 @@ check: check-requirements test check-agent-role-sync check-guardrails-native-syn
 	done | sort)"; \
 	[ -n "$$SHELL_SCRIPTS" ] || { echo 'check: no shell scripts found' >&2; exit 1; }; \
 	SC_STATUS=0; \
-	shellcheck --severity=warning $$SHELL_SCRIPTS || SC_STATUS=$$?; \
-	SHFMT_FILES="$$(shfmt -l $$SHELL_SCRIPTS)" || exit 1; \
+	printf '%s\n' "$$SHELL_SCRIPTS" | tr '\n' '\0' | xargs -0 shellcheck --severity=warning || SC_STATUS=$$?; \
+	SHFMT_FILES="$$(printf '%s\n' "$$SHELL_SCRIPTS" | tr '\n' '\0' | xargs -0 shfmt -l)" || exit 1; \
 	if [ -n "$$SHFMT_FILES" ]; then \
 		echo 'shfmt would reformat:' >&2; \
 		printf '%s\n' "$$SHFMT_FILES" >&2; \
@@ -138,7 +107,7 @@ check: check-requirements test check-agent-role-sync check-guardrails-native-syn
 	fi
 
 check-requirements:
-	@for cmd in shellcheck shfmt bun; do \
+	@for cmd in shellcheck shfmt bun python3 git rsync bwrap zsh; do \
 		command -v "$$cmd" >/dev/null 2>&1 || { echo "check: $$cmd is required" >&2; exit 1; }; \
 	done
 	@python3 -c 'import yaml' || { echo 'check: PyYAML is required' >&2; exit 1; }
@@ -175,156 +144,12 @@ check-agent-role-sync:
 check-guardrails-native-sync:
 	@python3 .agents/guardrails/check-native-sync.py "$(CURDIR)"
 
-# Drift check for the machinery paths the sandbox must pin read-only. Policy
-# lists them in sensitive-paths.json; machinery-ro.profile is what enforces them
-# at launch. A rename in one file and not the other unprotects the path with no
-# symptom: the sandbox silently drops binds whose source is missing, and most
-# pins have no test of their own. Only ~/dotfiles entries are checked here; the
-# pins outside it (the ~/.local/share bin directories and ~/.local/share/claude)
-# are covered by tests/sandbox-profile-test.sh, which walks the real PATH.
-#
-# The second half checks reads: every credential in sensitive-paths.json, and
-# every path under ~ that Claude's sandbox denyRead names, must be masked in the
-# agent profile wherever a bind would show it. It reads the profile arrays rather
-# than a dry run, because the launcher drops a mask whose path is absent, and a
-# credential missing on this machine still needs its mask on the next. A
-# denyRead glob can only be checked against the files it matches here.
+# Only ~/dotfiles pins; the ones outside it are tests/sandbox-profile-test.sh's.
 check-machinery-ro-sync:
-	@python3 -c "$$MASK_SYNC_PY" "$(CURDIR)"
-
-# Loads the agent profile the way the launcher's `use` does and prints each
-# bind, pin and mask path, then compares them with both policies. A machinery
-# path counts as pinned only when it is an RO_LAST entry: the check once grepped
-# the whole profile, so a path named in a comment or an RW bind passed.
-define MASK_SYNC_PY
-import glob, json, os, subprocess, sys
-root = sys.argv[1]
-home = os.path.expanduser("~")
-dump = r'''
-H=$$HOME
-declare -A _loaded
-use() {
-	[ -z "$${_loaded[$$1]:-}" ] || return 0
-	_loaded[$$1]=1
-	. "$$PROFILE_DIR/$$1.profile"
-}
-RO=() RW=() RO_LAST=() MASK=() MASK_PREPARE=() SANDBOX_ENV=()
-use agent
-printf 'bind\t%s\n' "$${RO[@]}" "$${RW[@]}" "$${RO_LAST[@]}"
-printf 'pin\t%s\n' "$${RO_LAST[@]}"
-printf 'mask\t%s\n' "$${MASK[@]}" "$${MASK_PREPARE[@]}"
-'''
-out = subprocess.run(["bash", "-c", dump], env={**os.environ, "PROFILE_DIR": f"{root}/.config/sandbox"},
-                     capture_output=True, text=True)
-if out.returncode:
-    sys.exit(f"mask-sync: loading the agent profile failed: {out.stderr.strip()}")
-found = {"bind": [], "pin": [], "mask": []}
-for line in out.stdout.splitlines():
-    kind, _, path = line.partition("\t")
-    # printf prints one empty line for an empty array, and an empty mask
-    # would cover every path.
-    if path.rstrip("/"):
-        found[kind].append(path.rstrip("/"))
-binds, pins, masks = found["bind"], set(found["pin"]), found["mask"]
-if not binds or not masks:
-    sys.exit("mask-sync: the agent profile printed no binds or no masks")
-
-
-def covered(path, roots):
-    return any(path == r or path.startswith(r + "/") for r in roots)
-
-
-policy = json.load(open(f"{root}/.agents/guardrails/sensitive-paths.json"))
-settings = json.load(open(f"{root}/.claude/settings.json"))
-status = 0
-machinery = [p for p in policy["machinery"] if p.startswith("~/dotfiles/")]
-if not machinery:
-    sys.exit("machinery-ro-sync: sensitive-paths.json lists no ~/dotfiles machinery paths")
-for path in machinery:
-    if home + path[1:] not in pins:
-        print(f"machinery-ro drift: {path} is policy-protected but not an RO_LAST pin in the agent profile", file=sys.stderr)
-        status = 1
-want = [home + c[1:] for c in policy["credentials"]]
-for rule in settings.get("sandbox", {}).get("filesystem", {}).get("denyRead", []):
-    if rule.startswith("~/"):
-        path = home + rule[1:]
-        want += sorted(glob.glob(path)) if "*" in path else [path]
-for path in want:
-    if covered(path, binds) and not covered(path, masks):
-        print(f"mask drift: {path.replace(home, '~', 1)} is hidden from Claude's Bash but bound into Pi's; add it to MASK in machinery-ro.profile", file=sys.stderr)
-        status = 1
-sys.exit(status)
-endef
-export MASK_SYNC_PY
-
-# Every skill's frontmatter must load as YAML with string values. The failure
-# this catches is silent and per-file: pi parses strictly, so one unquoted
-# `description: Use for X: y` drops THAT skill from routing with no error
-# anywhere. Asserts the values LOAD as strings rather than grepping for quote
-# characters, so any spelling that is genuinely valid passes and one that merely
-# looks valid does not.
-define SKILL_FRONTMATTER_PY
-import glob, os, sys
-import yaml
-status = 0
-# Enumerate DIRECTORIES, not SKILL.md files: globbing the file makes a skill
-# whose SKILL.md is missing or misnamed invisible, which is precisely the
-# silently-dropped-from-routing failure this check exists to catch.
-# synced/ is an ignored cache of externally managed skills, not a skill itself.
-dirs = sorted(d for d in glob.glob(".agents/skills/*") if os.path.isdir(d) and os.path.basename(d) != "synced")
-if not dirs:
-    print("skill-frontmatter: no skill directories found -- wrong directory?", file=sys.stderr)
-    sys.exit(1)
-files = []
-for d in dirs:
-    f = os.path.join(d, "SKILL.md")
-    if os.path.isfile(f):
-        files.append(f)
-    else:
-        print("skill-frontmatter: %s: no SKILL.md (the skill cannot load)" % d, file=sys.stderr)
-        status = 1
-for f in files:
-    text = open(f, encoding="utf-8").read()
-    if not text.startswith("---\n"):
-        print("skill-frontmatter: %s: no frontmatter block" % f, file=sys.stderr)
-        status = 1
-        continue
-    # A block that is never closed makes split() hand back the whole file, which
-    # then parses as YAML and passes. Require the closing delimiter.
-    if len(text.split("---\n", 2)) < 3:
-        print("skill-frontmatter: %s: frontmatter block is not closed" % f, file=sys.stderr)
-        status = 1
-        continue
-    try:
-        data = yaml.safe_load(text.split("---\n", 2)[1])
-    except yaml.YAMLError as e:
-        print("skill-frontmatter: %s: not valid YAML (%s)" % (f, str(e).splitlines()[0]), file=sys.stderr)
-        status = 1
-        continue
-    if not isinstance(data, dict):
-        print("skill-frontmatter: %s: frontmatter is not a mapping" % f, file=sys.stderr)
-        status = 1
-        continue
-    for key in ("name", "description"):
-        if key not in data:
-            print("skill-frontmatter: %s: missing %s" % (f, key), file=sys.stderr)
-            status = 1
-        elif not isinstance(data[key], str):
-            print("skill-frontmatter: %s: %s loaded as %s, not a string -- quote it"
-                  % (f, key, type(data[key]).__name__), file=sys.stderr)
-            status = 1
-    if data.get("name") != os.path.basename(os.path.dirname(f)):
-        print("skill-frontmatter: %s: name does not match the directory" % f, file=sys.stderr)
-        status = 1
-    if len(str(data.get("description", ""))) > 1024:
-        print("skill-frontmatter: %s: description over 1024 characters" % f, file=sys.stderr)
-        status = 1
-sys.exit(status)
-endef
-export SKILL_FRONTMATTER_PY
+	@python3 tests/check-machinery-ro-sync.py "$(CURDIR)"
 
 check-skill-frontmatter:
-	@python3 -c "$$SKILL_FRONTMATTER_PY"
+	@python3 tests/check-skill-frontmatter.py
 
 # The firing audit is the one skill-quality tool in the repo and nothing ran
 # it: it was a bare script path to remember. Deliberately NOT a dependency of

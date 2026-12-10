@@ -21,7 +21,7 @@ fixture() { # name -> fresh copy of the files the drift checks read
 	mkdir -p "$dir"
 	for path in Makefile .agents/render-agent-roles.py .agents/roles .agents/role-headers \
 		.claude/agents .config/pi/agent/agents .agents/guardrails/sensitive-paths.json \
-		.claude/settings.json .config/sandbox; do
+		.claude/settings.json .config/sandbox tests/check-machinery-ro-sync.py; do
 		mkdir -p "$dir/$(dirname "$path")"
 		cp -R "$repo/$path" "$dir/$path"
 	done
