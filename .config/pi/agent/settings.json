@@ -17,17 +17,8 @@
     "npm:@pi-archimedes/diff",
     "npm:@ogulcancelik/pi-minimal-footer"
   ],
-  "lastChangelogVersion": "1.5.0",
+  "lastChangelogVersion": "1.8.0",
   "enableInstallTelemetry": false,
-  "enabledModels": [
-    "openai-codex/gpt-6-sol",
-    "openai-codex/gpt-6-astra",
-    "openai-codex/gpt-6-luna",
-    "openrouter/z-ai/glm-5.3-flash",
-    "deepseek/deepseek-v4-pro",
-    "openrouter/deepseek/deepseek-v4.1-flash",
-    "openai-codex/gpt-6.1-sol"
-  ],
   "piClaudePermissions": {
     "defaultMode": "bypassPermissions",
     "allowCatastrophic": false,
@@ -42,7 +33,17 @@
   },
   "theme": "dark",
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.46.0",
-    "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.84.0"
-  }
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.90.0"
+  },
+  "deviceId": "ac54432e-f397-4616-988e-8225106668e4",
+  "enabledModels": [
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/deepseek-v4-pro",
+    "openai-codex/gpt-6-luna",
+    "opencode-go/glm-5.3-flash",
+    "opencode-go/glm-5.3",
+    "opencode-go/qwen4-max",
+    "opencode-go/gemini-4-argon"
+  ]
 }
