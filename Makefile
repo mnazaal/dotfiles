@@ -2,7 +2,7 @@
 
 help:
 	@printf '%s\n' \
-		'link   - stow repository files and deploy the read-only Claude settings' \
+		'link   - stow repository files, deploy the read-only Claude settings, point ~/.claude/skills at ~/.agents/skills' \
 		'cron   - link, then install .local/cron as the whole live crontab (per host, once)' \
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
@@ -17,6 +17,12 @@ help:
 # The rename-based writer replaces a read-only file, so the directory is
 # read-only too. ~/.config, unlike ~/.local/share, is read-only in every sandbox.
 CLAUDE_SETTINGS_DIR = $(HOME)/.config/claude-settings
+#
+# ~/.claude/skills points at the deployed ~/.agents/skills, not into this
+# checkout: Claude Code installs skills of its own there and moves them to a
+# .trash/ folder, and through a link into the checkout every such write landed
+# in git. It is made here rather than tracked, because stow would deploy a
+# tracked link as a link into the checkout.
 link:
 	stow --target="$(HOME)" --no-folding .
 	@link="$(HOME)/.claude/settings.json"; \
@@ -26,6 +32,9 @@ link:
 	install -m 444 .claude/settings.json "$(CLAUDE_SETTINGS_DIR)/settings.json"; \
 	chmod 555 "$(CLAUDE_SETTINGS_DIR)"; \
 	ln -sfn "$(CLAUDE_SETTINGS_DIR)/settings.json" "$$link"
+	@link="$(HOME)/.claude/skills"; \
+	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real directory; move it first" >&2; exit 1; }; \
+	ln -sfn ../.agents/skills "$$link"
 
 # Installing the schedule is a per-host decision, so it is its own target rather
 # than part of link: a crontab says what this machine runs, and the same link on
@@ -48,6 +57,7 @@ clean: clean-cron
 	@stow --target="$(HOME)" --no-folding -D .
 	@if [ "$$(readlink "$(HOME)/.claude/settings.json")" = "$(CLAUDE_SETTINGS_DIR)/settings.json" ]; then rm "$(HOME)/.claude/settings.json"; fi
 	@if [ -d "$(CLAUDE_SETTINGS_DIR)" ]; then chmod u+w "$(CLAUDE_SETTINGS_DIR)" && rm -rf "$(CLAUDE_SETTINGS_DIR)"; fi
+	@if [ "$$(readlink "$(HOME)/.claude/skills")" = "../.agents/skills" ]; then rm "$(HOME)/.claude/skills"; fi
 	@cd "$(CURDIR)" && find . -mindepth 1 -depth -type d | sed 's|^\./||' | \
 		while IFS= read -r dir; do rmdir "$(HOME)/$$dir" 2>/dev/null || true; done
 	@if [ -n "$(DEEP)" ]; then \

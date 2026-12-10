@@ -13,7 +13,7 @@ trap 'chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
 # mknod them, and every one fails with EPERM, so the whole suite died here with
 # `Error 1`. Those paths do not exist on the host at all, so skipping them
 # reproduces the host tree rather than losing anything. rsync preserves the
-# internal symlinks (.claude/skills) that the assertions below depend on.
+# internal symlinks (.config/pi/agent/AGENTS.md) that the assertions below depend on.
 copy_repo() { rsync -a --no-devices --no-specials "$1/" "$2"; }
 
 home="$tmp/home"
@@ -31,7 +31,23 @@ SH
 chmod +x "$tmp/bin/crontab"
 export PATH="$tmp/bin:$PATH" CRONTAB_CALLS="$tmp/crontab-calls"
 
+# A home linked before the change holds ~/.claude/skills pointing into the
+# checkout; link must replace it.
+mkdir -p "$home/.claude"
+ln -s ../dotfiles/.claude/skills "$home/.claude/skills"
+
 make --no-print-directory -C "$repo" link HOME="$home" >/dev/null
+
+# Claude Code writes into ~/.claude/skills (it installs and trashes skills of
+# its own there), so that path must reach the deployed tree, never the checkout.
+[ "$(readlink "$home/.claude/skills")" = "../.agents/skills" ] || {
+	printf 'make link did not point ~/.claude/skills at ~/.agents/skills\n' >&2
+	exit 1
+}
+[ -e "$home/.claude/skills/dev-git/SKILL.md" ] || {
+	printf 'the ~/.claude/skills link does not resolve to the deployed skills\n' >&2
+	exit 1
+}
 
 for path in \
 	".zshenv" \
@@ -81,6 +97,11 @@ done
 
 [ ! -e "$home/.claude/settings.json" ] && [ ! -e "$home/.config/claude-settings" ] || {
 	printf 'make clean left the Claude settings copy behind\n' >&2
+	exit 1
+}
+
+[ ! -L "$home/.claude/skills" ] || {
+	printf 'make clean left the ~/.claude/skills link behind\n' >&2
 	exit 1
 }
 
@@ -156,7 +177,7 @@ copy_repo "$repo" "$source"
 make --no-print-directory -C "$source" link HOME="$nested_home" >/dev/null
 make --no-print-directory -C "$source" clean HOME="$nested_home" >/dev/null
 
-[ -L "$source/.claude/skills" ] || {
+[ -L "$source/.config/pi/agent/AGENTS.md" ] || {
 	printf 'make clean removed an internal source symlink\n' >&2
 	exit 1
 }
