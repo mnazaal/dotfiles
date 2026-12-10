@@ -236,7 +236,10 @@ chmod +x "$BIN/sioyek"
   waybar = { url = "https://github.com/Alexays/Waybar", targets = lib.meson({ flags = { "-Dsystemd=disabled" } }) },
   wayland = { url = "https://gitlab.freedesktop.org/wayland/wayland.git", targets = lib.meson({ clean_root_build = true, checkout = "1.25.0", flags = { "-Ddocumentation=false" } }) },
   ["wayland-protocols"] = { url = "https://gitlab.freedesktop.org/wayland/wayland-protocols.git", targets = lib.meson({ clean_root_build = true, checkout = "1.48", clean_unwritable_log = true }) },
-  wireplumber = { url = "https://github.com/PipeWire/wireplumber.git", targets = meson },
+  -- The user unit must land on systemd's search path (as for dunst): under the
+  -- prefix, systemd kept starting the system 0.4, which ignores the 0.5-syntax
+  -- ~/.config/wireplumber/wireplumber.conf.d Bluetooth settings.
+  wireplumber = { url = "https://github.com/PipeWire/wireplumber.git", targets = lib.meson({ flags = { "-Dsystemd-user-unit-dir=" .. os.getenv("HOME") .. "/.local/share/systemd/user" } }) },
   -- Pin to 0.20.x: scenefx/mango require the wlroots-0.20 pkgconfig; HEAD is
   -- 0.21.0-dev. Reads local_pkg_config to find the prefix libdrm (>=2.4.129).
   wlroots = { url = "https://gitlab.freedesktop.org/wlroots/wlroots.git", targets = lib.meson({ clean_root_build = true, checkout = "0.20.2", pkg_config_path = local_pkg_config }) },
