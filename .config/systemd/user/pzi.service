@@ -14,8 +14,6 @@
 [Unit]
 Description=paperazzi capture server
 Documentation=https://github.com/mnazaal/paperazzi
-After=network-online.target
-Wants=network-online.target
 
 [Service]
 # The systemd user manager runs with the bare system PATH -- no ~/.local/bin,

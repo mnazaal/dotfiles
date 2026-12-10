@@ -50,7 +50,6 @@
 
 [Unit]
 Description=cementic Postgres (pgvector + vectorscale)
-After=network-online.target
 
 [Container]
 Image=localhost/cementic-postgres-vectorscale:latest
