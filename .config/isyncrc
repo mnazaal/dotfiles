@@ -3,7 +3,6 @@ Host imap.gmail.com
 UserCmd "pass show primary-gmail"
 PassCmd "pass show primary-gmail-secret"
 TLSType IMAPS
-CertificateFile /etc/ssl/certs/ca-certificates.crt
 
 IMAPStore gmail-remote
 Account gmail

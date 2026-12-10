@@ -14,8 +14,8 @@
  * strictest of the two: a danger `deny` is final, while a danger `ask` still
  * yields to a skill-gate `deny`.
  */
-import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createGuardrails, toolEventFromInput } from "../.agents/guardrails/core.ts";
@@ -57,6 +57,11 @@ mkdirSync(join(fixture, "plain"), { recursive: true });
 const outsideScratch = mkdtempSync(join(resolve(scratch, ".."), "guardrails-outside-"));
 const scratchSymlinkToOutside = join(scratch, "link-to-outside");
 symlinkSync(outsideScratch, scratchSymlinkToOutside);
+// The fixture sits under scratchRoot; outsideScratch is its sibling. rmSync does
+// not follow the link between them.
+afterAll(() => {
+  for (const dir of [scratchRoot, outsideScratch]) rmSync(dir, { recursive: true, force: true });
+});
 
 // Severity comes from shared data — the adapters differ only in how they
 // RENDER a decision. Rows may declare a deliberate per-agent split; anything

@@ -11,6 +11,10 @@
 # or any other function it ships.
 # Set DOTFILES_NO_EXEC_ZSH=1 to stay in bash.
 
+# Sourced here AND by .zshenv after the exec below, on purpose: bash needs it
+# first (it can set DOTFILES_NO_EXEC_ZSH or the PATH that finds zsh), and zsh
+# needs its own pass for anything the exec does not carry (unexported
+# variables, functions, options). Keep ~/.localenv safe to source twice.
 [ -r "$HOME/.localenv" ] && . "$HOME/.localenv"
 
 case $- in

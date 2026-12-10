@@ -152,7 +152,8 @@ local repos = {
   -- the existing PANGO_WRAP_WORD_CHAR via a compiler define. Drop when the OS
   -- ships Pango >=1.56 (then the define would clash with the real enumerator).
   mango = { url = "https://github.com/mangowm/mango.git", targets = lib.meson({ clean_root_build = true, pkg_config_path = local_pkg_config, flags = { "-Dc_args=-DPANGO_WRAP_NONE=PANGO_WRAP_WORD_CHAR" } }) },
-  -- Outbound mail for rss2email (and anything else needing sendmail): the
+  -- Outbound mail for anything needing sendmail (rss2email delivers by IMAP
+  -- and does not use it): the
   -- tracked ~/.config/msmtp/config uses `eval` lines, which need msmtp >=1.8.21.
   msmtp = { url = "https://git.marlam.de/git/msmtp.git", targets = lib.autotools({ autoreconf = true }) },
   neovim = {

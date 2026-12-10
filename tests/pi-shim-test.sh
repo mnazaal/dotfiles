@@ -6,9 +6,6 @@ set -euo pipefail
 repo=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 shim="$repo/.local/scripts/pi"
 shell="$repo/.local/scripts/pi-bash"
-settings="$repo/.config/pi/agent/settings.json"
-models_config="$repo/.config/pi/agent/models.json"
-mcp_config="$repo/.config/pi/agent/mcp.json"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -147,24 +144,6 @@ args=$(<"$shell_capture")
 expect 'sandboxed shell selects the agent profile' "$args" $'-p\nagent'
 expect 'sandboxed shell invokes Bash after the boundary' "$args" $'--\n/bin/bash'
 expect 'sandboxed shell preserves -c and its script' "$args" $'-c\nprintf shell-ran'
-
-# Configuration is part of the public behavior: both Bash entry points must
-# use the adapter, and the MCP key must resolve from pass only at connection.
-python3 - "$settings" "$models_config" "$mcp_config" <<'PY'
-import json
-import sys
-
-settings = json.load(open(sys.argv[1], encoding="utf-8"))
-assert settings.get("shellPath") == "~/.local/scripts/pi-bash"
-models = settings.get("enabledModels", [])
-assert not any("gpt-5.6" in model for model in models)
-assert settings["piClaudePermissions"]["planModeAllowedMcpServers"] == ["asta-mcp"]
-model_config = json.load(open(sys.argv[2], encoding="utf-8"))
-assert "gpt-5.6" not in json.dumps(model_config)
-mcp_config = json.load(open(sys.argv[3], encoding="utf-8"))
-assert set(mcp_config["mcpServers"]) == {"asta-mcp"}
-assert mcp_config["mcpServers"]["asta-mcp"]["headers"]["x-api-key"] == "!pass show asta-mcp"
-PY
 
 # --- pi's guardrail adapter: the two properties nothing else covers ----------
 # This file is pi's ONLY enforcement layer for typed file tools. Both properties

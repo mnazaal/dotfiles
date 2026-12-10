@@ -11,7 +11,7 @@ end
 
 local function oil_options()
   return {
-    columns = { "icon" },
+    columns = {},
     keymaps = {
       ["q"] = "actions.close",
       ["<Esc>"] = "actions.close",
@@ -69,7 +69,6 @@ local function gitsigns_options()
         gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
       end, "Stage hunk")
       map("n", "<leader>ghS", gs.stage_buffer, "Stage buffer")
-      map("n", "<leader>ghu", gs.undo_stage_hunk, "Undo stage hunk")
       map("n", "<leader>ghR", gs.reset_buffer, "Reset buffer")
       map("n", "<leader>ghp", gs.preview_hunk, "Preview hunk")
       map("n", "<leader>ghb", function()

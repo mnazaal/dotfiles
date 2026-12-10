@@ -5,7 +5,6 @@ configuration {
  icon-theme: "Adwaita";
  show-icons: true;
  matching: "fuzzy";
- sorting-method: "fzf";
  click-to-exit: false;
  drun-display-format: "{name} [<span weight='light' size='small'><i>({generic})</i></span>]";
  display-combi: "❯   ";

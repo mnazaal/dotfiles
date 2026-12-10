@@ -1,4 +1,4 @@
-.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter pi-packages audit-skills
+.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config pi-packages audit-skills
 
 help:
 	@printf '%s\n' \
@@ -7,7 +7,7 @@ help:
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
 		'session-entry - point the GDM session at mango-session (needs root, once per machine)' \
-		'check  - run tests, the drift checks (agent roles, guardrail sync, machinery binds, skill frontmatter), doctor, ShellCheck, and shfmt (Org agenda optional)' \
+		'check  - run tests, the drift checks (agent roles, guardrail sync, machinery binds, skill frontmatter, pi config), doctor, ShellCheck, and shfmt (Org agenda optional)' \
 		'pi-packages - install the pi packages settings.json declares' \
 		'audit-skills - skill firing audit over the session transcripts (minutes; not part of check)'
 
@@ -117,7 +117,7 @@ session-entry:
 	sudo sed -i 's|^Exec=.*|Exec=$(HOME)/.local/scripts/mango-session|' /usr/share/wayland-sessions/mango.desktop
 	@grep -n '^Exec=' /usr/share/wayland-sessions/mango.desktop
 
-check: check-requirements test check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter
+check: check-requirements test check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config
 	./.local/scripts/dotfiles-doctor "$(CURDIR)"
 	@SHELL_SCRIPTS="$$(find .local/scripts .config/pass-extensions .config/git/hooks tests .claude/install-mcp.sh .agents/skills -type f \( -name '*.sh' -o -name '*.bash' -o -perm /111 \) 2>/dev/null | while IFS= read -r file; do \
 		case "$$file" in *.sh|*.bash) printf '%s\n' "$$file"; continue ;; esac; \
@@ -160,6 +160,9 @@ test:
 	@bash tests/hpc-test.sh
 	@bash tests/hpc-frozen-code-test.sh
 	@bun test ./tests/guardrails-severity-test.ts
+
+check-pi-config:
+	@bash tests/pi-config-check.sh
 
 check-agent-role-sync:
 	@python3 .agents/render-agent-roles.py --check

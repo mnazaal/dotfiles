@@ -1,6 +1,5 @@
 [global]
     # Display
-    monitor = 0
     follow = mouse
 
     # Wayland

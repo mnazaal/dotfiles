@@ -4,7 +4,7 @@ local function plugin_specs()
   return {
     { src = "https://github.com/catppuccin/nvim", name = "catppuccin" },
     { src = "https://github.com/nvim-treesitter/nvim-treesitter", name = "nvim-treesitter" },
-    { src = "https://github.com/williamboman/mason.nvim", name = "mason.nvim" },
+    { src = "https://github.com/mason-org/mason.nvim", name = "mason.nvim" },
     { src = "https://github.com/neovim/nvim-lspconfig", name = "nvim-lspconfig" },
     { src = "https://github.com/stevearc/conform.nvim", name = "conform.nvim" },
     { src = "https://github.com/ibhagwan/fzf-lua", name = "fzf-lua" },

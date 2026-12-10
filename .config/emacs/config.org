@@ -659,7 +659,6 @@ large =~/org=.
   ("C-c n f" . org-roam-node-find)
   ("C-c n l" . org-roam-buffer-toggle)
   :config
-  (org-roam-setup)
   (setq org-roam-node-display-template (concat "${title:*} " (propertize "${tags:10}" 'face 'org-tag)))
   (org-roam-db-autosync-mode))
 #+end_src
@@ -1638,7 +1637,7 @@ so =:json-false= is required — plain =nil= would serialise as an empty object.
   ;; customize value is deferred to a defcustom that never comes.
   (setq eglot-watch-files-outside-project-root nil)
   :custom
-  (eglot-prefer-plaintext t) ;; TODO Fix HTML artefacts in eldoc-doc-buffer
+  (eglot-documentation-renderer t) ;; plain text; TODO Fix HTML artefacts in eldoc-doc-buffer
   (eglot-workspace-configuration
    '(:harper-ls (:linters (:SpellCheck :json-false))))
   :bind

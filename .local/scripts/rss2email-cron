@@ -9,9 +9,6 @@ RSS2EMAIL_CONFIG="$HOME/.config/rss2email.cfg"
 PRIMARY_EMAIL_ENTRY="primary-gmail"
 RSS_EMAIL_SUFFIX="rss"
 IMAP_PASSWORD_ENTRY="primary-gmail-secret"
-# msmtp (pkgit-built) sends via the tracked ~/.config/msmtp/config; the
-# system /usr/sbin/sendmail has no configured MTA behind it on this host.
-RSS2EMAIL_SENDMAIL="$HOME/.local/bin/msmtp"
 
 if [[ ! -x "$R2E_BIN" ]]; then
 	echo "rss2email-cron: r2e binary not executable: $R2E_BIN" >&2
@@ -42,7 +39,6 @@ sed_escape() { # value -> value safe after s|...|
 sed \
 	-e "s|__RSS2EMAIL_PRIMARY_EMAIL__|$(sed_escape "$primary")|g" \
 	-e "s|__RSS2EMAIL_RSS_EMAIL__|$(sed_escape "$rss")|g" \
-	-e "s|__RSS2EMAIL_SENDMAIL__|$(sed_escape "$RSS2EMAIL_SENDMAIL")|g" \
 	-e "s|__RSS2EMAIL_IMAP_PASSWORD__|$(sed_escape "$imap_password")|g" \
 	"$RSS2EMAIL_CONFIG" >"$tmp"
 
