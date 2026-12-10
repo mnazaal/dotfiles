@@ -229,7 +229,7 @@ else
 fi
 
 if command -v nvim >/dev/null 2>&1; then
-	nvim --headless +'lua assert(vim.pack)' +qa >/dev/null 2>&1 &&
+	nvim --headless +'lua if not vim.pack then vim.cmd("cq 1") end' +qa >/dev/null 2>&1 &&
 		ok "nvim vim.pack" || fail "nvim lacks vim.pack"
 else
 	warn "nvim not installed"
@@ -269,7 +269,7 @@ if [[ -r "$pins_profile" ]]; then
 	while IFS= read -r pin; do
 		pin_path="${pin/#\$H/$HOME}"
 		case "$pin_path" in
-		"$HOME"/dotfiles/*) continue ;; # covered by check-machinery-ro-sync
+		"$repo"/*) continue ;; # covered by check-machinery-ro-sync
 		esac
 		if [[ -e "$pin_path" ]]; then
 			ok "sandbox pin resolves: ${pin_path/#$HOME/\~}"

@@ -58,14 +58,27 @@
     "stdbuf",
     "xargs",
     "timeout",
-    "exec"
+    "exec",
+    "busybox",
+    "strace",
+    "ltrace",
+    "watch",
+    "flock",
+    "taskset",
+    "ionice",
+    "chrt"
   ],
   "shell_runners": [
     "sh",
     "bash",
     "zsh",
     "dash",
-    "ksh"
+    "ksh",
+    "fish",
+    "csh",
+    "tcsh",
+    "elvish",
+    "xonsh"
   ],
   "find_exec_primaries": [
     "-exec",

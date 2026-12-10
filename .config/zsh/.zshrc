@@ -22,9 +22,6 @@ setopt NUMERIC_GLOB_SORT
 setopt AUTOCD
 setopt NOBEEP
 
-# Plugins (adds completions, must come before compinit)
-[[ -r "$ZDOTDIR/plugins.zsh" ]] && source "$ZDOTDIR/plugins.zsh"
-
 # Completion
 autoload -Uz compinit
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
@@ -57,6 +54,11 @@ zstyle ':fzf-tab:complete:git-rebase:*' fzf-preview 'git log --oneline --graph -
 zstyle ':completion:*:*:git-merge:*' tag-order 'heads' 'commit-tags' 'commit-objects'
 zstyle ':fzf-tab:*' fzf-flags --height=80% --preview-window=right:50%
 
+# Plugins, after compinit: fzf-tab and zsh-syntax-highlighting both document
+# that loading them earlier leaves their compdef-registered widgets and zle
+# hooks half-initialised.
+[[ -r "$ZDOTDIR/plugins.zsh" ]] && source "$ZDOTDIR/plugins.zsh"
+
 # Prompt
 [[ -r "$ZDOTDIR/prompt.zsh" ]] && source "$ZDOTDIR/prompt.zsh"
 
@@ -81,7 +83,7 @@ export FZF_DEFAULT_OPTS="
 
 # Aliases
 alias ls='ls --color=auto'
-alias wget='wget --hsts-file=$XDG_DATA_HOME/wget-hsts'
+alias wget='wget --hsts-file=${XDG_DATA_HOME:-$HOME/.local/share}/wget-hsts'
 if command -v eza >/dev/null 2>&1; then
     alias ll='eza -lh --icons --git'
     alias la='eza -lah --icons --git'
@@ -89,8 +91,6 @@ if command -v eza >/dev/null 2>&1; then
     compdef eza=ls
 fi
 
-# Deduplicate PATH
-typeset -U PATH
 
 # Pi shell helpers
 #

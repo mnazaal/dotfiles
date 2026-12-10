@@ -20,27 +20,32 @@ if [[ ! -f "$RSS2EMAIL_CONFIG" ]]; then
 	exit 1
 fi
 
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+# Not /tmp: this file holds the live IMAP password, and an EXIT trap alone does
+# not fire on SIGTERM/SIGKILL, which leaves the file behind in a world-writable
+# directory. ~/.local/state is 700, so a leak there is not reachable.
+tmpdir="${XDG_STATE_HOME:-$HOME/.local/state}/rss2email"
+mkdir -p "$tmpdir"
+chmod 700 "$tmpdir" 2>/dev/null || true
+tmp=$(mktemp "$tmpdir/config.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM HUP
 
 primary=$(pass show "$PRIMARY_EMAIL_ENTRY" | sed -n '1p')
 imap_password=$(pass show "$IMAP_PASSWORD_ENTRY" | sed -n '1p')
 
 rss=$(printf '%s\n' "$primary" | sed "s/@/+${RSS_EMAIL_SUFFIX}@/")
 
-# Escape for a sed replacement: an unescaped & inserts the placeholder into the
-# password, and a | ends the expression.
-sed_escape() { # value -> value safe after s|...|
-	local v=${1//\\/\\\\}
-	v=${v//&/\\&}
-	printf '%s' "${v//|/\\|}"
-}
-
-sed \
-	-e "s|__RSS2EMAIL_PRIMARY_EMAIL__|$(sed_escape "$primary")|g" \
-	-e "s|__RSS2EMAIL_RSS_EMAIL__|$(sed_escape "$rss")|g" \
-	-e "s|__RSS2EMAIL_IMAP_PASSWORD__|$(sed_escape "$imap_password")|g" \
-	"$RSS2EMAIL_CONFIG" >"$tmp"
+# The password goes through the ENVIRONMENT, never argv: as a sed expression it
+# is visible in `ps` for any local user. awk's gsub treats & and \\ specially
+# just as sed's replacement does, so the escaping steps are the same.
+PW="$imap_password" PRIMARY="$primary" RSS="$rss" awk '
+	function esc(s) { gsub(/\\/, "\\\\", s); gsub(/&/, "\\\\&", s); return s }
+	BEGIN { pw = esc(ENVIRON["PW"]); pe = esc(ENVIRON["PRIMARY"]); rs = esc(ENVIRON["RSS"]) }
+	{
+		gsub(/__RSS2EMAIL_IMAP_PASSWORD__/, pw)
+		gsub(/__RSS2EMAIL_PRIMARY_EMAIL__/, pe)
+		gsub(/__RSS2EMAIL_RSS_EMAIL__/, rs)
+		print
+	}' "$RSS2EMAIL_CONFIG" >"$tmp"
 
 if [[ $# -eq 0 ]]; then
 	set -- run

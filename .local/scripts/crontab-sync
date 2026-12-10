@@ -80,6 +80,10 @@ else
 		printf 'crontab-sync: skipped, cron is not available to this user on this host: %s\n' "$live_cron" >&2
 		exit 0
 		;;
+	*'No such file or directory'*)
+		printf 'crontab-sync: skipped, this host has no crontab spool: %s\n' "$live_cron" >&2
+		exit 0
+		;;
 	*) fail "could not read live crontab: $live_cron" ;;
 	esac
 fi

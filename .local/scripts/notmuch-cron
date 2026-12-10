@@ -18,8 +18,12 @@ REAL_NOTMUCH=$(command -v notmuch || echo "$HOME/.local/bin/notmuch")
 	exit 1
 }
 
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+# Holds the primary address, kept out of /tmp and outliving a SIGTERM kill.
+tmpdir="${XDG_STATE_HOME:-$HOME/.local/state}/notmuch"
+mkdir -p "$tmpdir"
+chmod 700 "$tmpdir" 2>/dev/null || true
+tmp=$(mktemp "$tmpdir/config.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM HUP
 
 cp "$NOTMUCH_BASE_CONFIG" "$tmp"
 

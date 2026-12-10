@@ -72,8 +72,8 @@ export PATH="$HOME/.local/bin:$PATH"
 # tools also go to arch-keyed dirs, since the default UV_TOOL_DIR and its
 # ~/.local/bin shims would otherwise be overwritten by the other arch.
 _arch_prefix="$HOME/.local/$(uname -m)"
-export PATH="$_arch_prefix/bin:$PATH"
 if [[ -d "$_arch_prefix" ]]; then
+    export PATH="$_arch_prefix/bin:$PATH"
     export UV_TOOL_DIR="$XDG_DATA_HOME/uv/tools-$(uname -m)"
     export UV_TOOL_BIN_DIR="$_arch_prefix/bin"
 fi
@@ -83,7 +83,17 @@ export PATH="$XDG_DATA_HOME/fnm/aliases/default/bin:$PATH"
 
 # After PATH is complete: resolved earlier, a bare-PATH session (desktop, cron)
 # got /usr/bin/vim. Before ~/.localenv, so a host can still override it.
-export EDITOR=$(command -v nvim || command -v vim || command -v vi)
-export VISUAL=$EDITOR
+# Exported only when one exists: an exported empty EDITOR is worse than an unset
+# one, because programs treat it as a configured editor and fail to launch.
+if EDITOR=$(command -v nvim || command -v vim || command -v vi); then
+    export EDITOR
+    export VISUAL="$EDITOR"
+fi
+
+# Deduplicate on every shell, not only in .zshrc: a script, a `zsh -c`, or a
+# nested shell re-sources this file with PATH already populated, and .zshrc's
+# typeset -U never ran for those. zsh's -U keeps the FIRST occurrence, which is
+# the one this file deliberately puts ahead of the rest.
+typeset -U PATH
 
 [[ -r "$HOME/.localenv" ]] && source "$HOME/.localenv"

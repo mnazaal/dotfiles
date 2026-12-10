@@ -113,7 +113,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|NotebookEdit|WebFetch|Glob|Grep|Skill|Agent|mcp__asta-mcp__.*",
+        "matcher": "Bash|Read|Edit|Write|NotebookEdit|WebFetch|Glob|Grep|Skill|Agent|mcp__.*",
         "hooks": [
           {
             "type": "command",

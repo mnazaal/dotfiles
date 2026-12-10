@@ -59,10 +59,20 @@ if [[ -e "$(git rev-parse --git-path MERGE_HEAD)" && "${ALLOW_MERGE_COMMIT:-0}" 
 fi
 
 # Leftover merge-conflict markers (zdiff3 uses ||||||| for the base).
-conflicts="$(
+# A marker is the seven-character run itself; the label after it is optional, and
+# requiring one let a bare `<<<<<<<` commit cleanly. ======= is deliberately NOT
+# matched: it is a legitimate setext underline in Markdown/RST and appears in
+# checked-in .diff fixtures. An unmerged path is caught by --diff-filter=U
+# instead, where a conflict is certain.
+markers=$(
 	git diff --cached --no-color --diff-filter=d -U0 |
-		grep -E '^\+(<<<<<<< |\|\|\|\|\|\|\| |>>>>>>> )' || true
+		grep -E '^\+(<{7}|\|{7}|>{7})( |$)' || true
+)
+conflicts="$(
+	git diff --cached --no-color --diff-filter=U -U0 |
+		grep -E '^\+(={7})( |$)' || true
 )"
+conflicts="${markers}${markers:+$'\n'}${conflicts}"
 if [[ -n "$conflicts" ]]; then
 	echo "$ERROR_PREFIX merge-conflict markers staged:" >&2
 	printf '%s\n' "$conflicts" >&2

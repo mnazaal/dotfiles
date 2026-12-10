@@ -4,5 +4,21 @@
 # flock -n: at most one locker; a second trigger while locked is a no-op.
 # sleep 0.5: let the key release reach the compositor before grabbing input,
 # otherwise the held modifier leaks into the lock screen's password field.
-exec flock -n "${XDG_RUNTIME_DIR:-/tmp}/swaylock.lock" \
-	sh -c 'sleep 0.5; exec "$HOME/.local/bin/swaylock" -f'
+#
+# The lock lives in XDG_RUNTIME_DIR, falling back to ~/.cache rather than /tmp:
+# /tmp is world-writable and sticky, so any local user could create and hold
+# /tmp/swaylock.lock and suppress locking for the rest of the session.
+lock="${XDG_RUNTIME_DIR:-$HOME/.cache}/swaylock.lock"
+mkdir -p "$HOME/.cache" 2>/dev/null || true
+
+flock -n "$lock" sh -c 'sleep 0.5; exec "$HOME/.local/bin/swaylock" -f'
+rc=$?
+
+# 0 is a completed lock. 1 is flock's "already held" -- another locker owns the
+# screen, which is the designed no-op. Anything else means the lock file could
+# not be created at all and the screen is NOT locked, so say so out loud instead
+# of exiting quietly.
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+	notify-send -u critical "Screen lock failed" "swaylock could not start (exit $rc)" 2>/dev/null || true
+fi
+exit "$rc"

@@ -128,7 +128,7 @@ while read -r old new ref; do
 			exit 1
 		fi
 		rc=0
-		bad=$(grep -Ei '^(co-authored-by|claude-session)[[:space:]]*:' <<<"$msg") || rc=$?
+		bad=$(grep -Ei '^[[:space:]]*(co-authored-by|claude-session)[[:space:]]*:' <<<"$msg") || rc=$?
 		if ((rc > 1)); then
 			echo "$ERROR_PREFIX cannot check the trailers of commit $c" >&2
 			exit 1

@@ -506,7 +506,10 @@ function commandAndArgs(seg: string, wrappers: Set<string>): { command: string; 
 function stripCommandPrefix(tok: string): string {
   let t = tok;
   while (t.length > 1 && (t[0] === "(" || t[0] === "{")) t = t.slice(1);
-  while (t.startsWith("\\")) t = t.slice(1);
+  // A backslash anywhere, not only leading: the shell removes it before
+  // lookup, so `s\udo id` ran sudo while this read the command as `s\udo` and
+  // matched no rule. Nothing legitimate puts a backslash in a command word.
+  if (t.includes("\\")) t = t.replace(/\\/g, "");
   return t;
 }
 
@@ -1196,7 +1199,13 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       }
       const parsed = commandAndArgs(seg, WRAPPERS);
       if (!parsed) continue;
-      const { command, args } = parsed;
+      // `S=sudo; $S id` ran sudo while this read the command as `$S`. expandVars
+      // leaves an unknown name opaque, so this only ever resolves the command
+      // word more, never less.
+      const command = parsed.command.includes("$")
+        ? basename(expandVars(parsed.command, vars))
+        : parsed.command;
+      const { args } = parsed;
       // `curl … | sh` executes code nobody in this session has read. Narrowed to
       // a fetch upstream of a shell reading STDIN: `… | sh -c '…'` is handled by
       // the shell-runner recursion below, and a bare `| sh` with no download in
@@ -1223,6 +1232,16 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       if (HOST_CONTROL.has(command)) {
         if (record({ reason: "host power control", category: "host-control" })) return worst;
         continue;
+      }
+      // The same operation behind systemd or SysV: `systemctl poweroff` and
+      // `init 0` shut the workstation down while the command word matches no
+      // entry in host_control.
+      if (command === "systemctl" || command === "init" || command === "telinit") {
+        const sub = command === "systemctl" ? subcommandOf(args) : firstNonFlag(args);
+        if (HOST_CONTROL.has(sub) || ["kexec", "suspend", "hibernate", "hybrid-sleep", "0", "6"].includes(sub)) {
+          if (record({ reason: "host power control", category: "host-control" })) return worst;
+          continue;
+        }
       }
       if (command === "rm" && pipedFromPrev && pipelineWalksGitDir) {
         if (record({ reason: "rm fed by a find over a .git (history and checkpoint refs)", category: TOPLEVEL })) return worst;
