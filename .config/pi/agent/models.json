@@ -1,42 +1,5 @@
 {
   "providers": {
-    "confidentialmind": {
-      "baseUrl": "https://api.poc.lab.confmind-dev.com/v1",
-      "api": "openai-completions",
-      "apiKey": "!pass show confidentialmind-pi | head -1",
-      "models": [
-        {
-          "id": "gemma-4-31b-it",
-          "name": "CM: Gemma 4 31B",
-          "input": ["text", "image"],
-          "contextWindow": 131072,
-          "maxTokens": 8192,
-          "compat": { "supportsDeveloperRole": false }
-        },
-        {
-          "id": "glm-5-3-flash",
-          "name": "CM: GLM 5.3 Flash",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null,
-            "minimal": null,
-            "low": "low",
-            "medium": "high",
-            "high": "high",
-            "xhigh": "max",
-            "max": "max"
-          },
-          "input": ["text", "image"],
-          "contextWindow": 1048576,
-          "maxTokens": 131072,
-          "compat": {
-            "supportsDeveloperRole": false,
-            "thinkingFormat": "zai",
-            "supportsReasoningEffort": true
-          }
-        }
-      ]
-    },
     "openai-codex": {
       "baseUrl": "http://127.0.0.1:8787/v1",
       "modelOverrides": {
