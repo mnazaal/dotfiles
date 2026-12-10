@@ -84,8 +84,14 @@
     navigate = true # use n and N to move between diff sections
     side-by-side = true
 [push]
-    autoSetupRemote = true
+    # Push the current branch to its same-named branch on origin with no upstream
+    # recorded. autoSetupRemote wrote branch.<name>.merge into .git/config on a
+    # new branch's first push, and that write fails whenever a Claude Code
+    # sandboxed command holds its .git/config.lock placeholder.
+    default = current
     followTags = true
+[remote]
+    pushDefault = origin
 [pull]
     # Never let a pull invent a merge commit; diverged means rebase by hand.
     ff = only

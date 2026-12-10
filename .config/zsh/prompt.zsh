@@ -11,7 +11,10 @@ zstyle ':vcs_info:git:*' actionformats ' on %F{blue}%b%f|%F{red}%a%f'
 
 _git_ab() {
   command git rev-parse --is-inside-work-tree &>/dev/null || return
-  local ab; ab=$(command git rev-list --count --left-right '@{upstream}...HEAD' 2>/dev/null) || return
+  # @{push} as a fallback: a branch pushed with push.default=current has no
+  # upstream recorded, but its push target still gives an ahead/behind count.
+  local ab; ab=$(command git rev-list --count --left-right '@{upstream}...HEAD' 2>/dev/null) ||
+    ab=$(command git rev-list --count --left-right '@{push}...HEAD' 2>/dev/null) || return
   local b=${ab%%$'\t'*} a=${ab##*$'\t'} o=''
   (( a > 0 )) && o+="⇡${a}"
   (( b > 0 )) && o+="⇣${b}"
