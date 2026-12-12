@@ -92,16 +92,23 @@ agent's judgement, or accepting partial compliance and saying so.
 The dual of this is already in Rules: if only a hook could enforce a lesson,
 record that and stop.
 
-## Friction Log
+## Weekly Review
 
-The log the global instructions name carries lessons from sessions that ended
-without this skill running. Writing: at a session's end, one line per skill
-that loaded and misled you, or that the user had to correct you against —
-`- YYYY-MM-DD <skill> — <project> — <what happened> — <the correction>`. A
-skill that should have loaded and did not gets a line marked `(did not load)`.
-No friction, no line; commit the log in its own repository. Reading: two
-entries on one skill meet the seen-twice rule. Delete entries once applied or
-rejected.
+Sessions write no friction notes; the transcripts already hold what went
+wrong, and the review reads them once a week. The user starts it from a
+recurring agenda TODO (decided 2026-12-11, replacing a per-session friction
+log that grew to 287 lines in a month with no entry ever applied).
+
+1. **Run `digest.py` in this skill's own directory**: `python3 digest.py`
+   (default 7 days; `--days N` for a longer gap). It prints, per session, the
+   messages the user typed, interrupts, and guard, hook and gate refusals, and
+   nothing else. Write it under `~/.cache/skill-review/`, not the scratchpad.
+2. Read it for patterns, not incidents: a correction or refusal seen in two
+   sessions meets the seen-twice rule; one seen once is noted, not acted on.
+   A refusal repeated within one session is a skill that loaded too late.
+   Open a session's transcript only to confirm what a line means.
+3. Propose each edit per the Workflow below, one patch per skill under
+   `~/.cache/patches/`, since the skills tree is protected from agents.
 
 ## Firing Audit
 
@@ -198,7 +205,7 @@ does not. Check both when a skill's step names an end state.
 
 ## Workflow
 
-1. Capture the reusable lesson from the session, and read the Friction Log.
+1. Capture the reusable lesson: from the session, or from the Weekly Review digest.
 2. Separate general workflow from one-off project context.
 3. Inspect relevant skills in `~/.agents/skills`.
 4. Choose the narrowest existing skill that fits, or justify a new skill.
