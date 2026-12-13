@@ -160,5 +160,6 @@ if [[ -o interactive ]] &&
     tmux attach-session -d 2>/dev/null || tmux new-session -s main
 fi
 
-# bun completions
-[ -s "$BUN_INSTALL/_bun" ] && source "$BUN_INSTALL/_bun"
+# bun completions. An if, not `test && source`: as the last line, a failed test
+# became the status of every interactive startup on a host without them.
+if [ -s "$BUN_INSTALL/_bun" ]; then source "$BUN_INSTALL/_bun"; fi
