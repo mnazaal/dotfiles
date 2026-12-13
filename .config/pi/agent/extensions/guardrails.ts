@@ -19,7 +19,7 @@ const CHECKPOINT = `${process.env.HOME}/.local/scripts/agent-checkpoint`;
 
 // Snapshot the working tree. node:child_process, not the package's own
 // execCommand: that lives in dist/core/exec.d.ts and is NOT in the exports map
-// (only "." and "./hooks" are), so a deep import would be refused at runtime.
+// (only "." and "./rpc-entry" are), so a deep import would be refused at runtime.
 //
 // Returns the script's exit status. Nonzero means the work is NOT captured. A
 // missing or non-executable script rejects with ENOENT/EACCES and is also "not captured" -- that is the

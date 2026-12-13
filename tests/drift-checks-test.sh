@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Each drift check must fail on a fixture drifted in exactly the way it guards,
-# and pass on an undrifted copy. Every case below once passed while drifted:
-# the machinery check grepped the whole profile instead of RO_LAST, the role
-# renderer carried a hard-coded role list, and the pi-package check compared
-# names but not pinned versions.
+# and pass on an undrifted copy. The machinery case once passed while drifted:
+# the check grepped the whole profile instead of RO_LAST.
 set -euo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
@@ -19,8 +17,7 @@ fail() { # report and keep going, so one run lists every check that missed
 fixture() { # name -> fresh copy of the files the drift checks read
 	local dir="$tmp/$1" path
 	mkdir -p "$dir"
-	for path in Makefile .agents/render-agent-roles.py .agents/roles .agents/role-headers \
-		.claude/agents .config/pi/agent/agents .agents/guardrails/sensitive-paths.json \
+	for path in Makefile .agents/render-agent-roles.py .agents/roles .agents/guardrails/sensitive-paths.json \
 		.claude/settings.json .config/sandbox tests/check-machinery-ro-sync.py; do
 		mkdir -p "$dir/$(dirname "$path")"
 		cp -R "$repo/$path" "$dir/$path"
@@ -83,32 +80,13 @@ json.dump(p, open(sys.argv[1], "w"))' "$dir/.agents/guardrails/sensitive-paths.j
 catches 'machinery-ro policy lists no ~/dotfiles paths' 'lists no ~/dotfiles machinery paths' \
 	make -s -C "$dir" check-machinery-ro-sync
 
-# --- agent roles: the role set comes from the source tree ------------------
-roles() { python3 "$1/.agents/render-agent-roles.py" "${@:2}"; }
-
-dir=$(fixture roles-clean)
-passes 'roles clean' roles "$dir" --check
-
-dir=$(fixture roles-new)
-printf 'New role body.\n' >"$dir/.agents/roles/new-role.md"
-printf -- '---\nname: new-role\n---\n' >"$dir/.agents/role-headers/claude/new-role.md"
-catches 'roles: new role never rendered' 'agent file drift: .claude/agents/new-role.md' roles "$dir" --check
-roles "$dir" >/dev/null
-[ -f "$dir/.claude/agents/new-role.md" ] || fail 'roles: render skipped the new role'
-[ ! -e "$dir/.config/pi/agent/agents/new-role.md" ] || fail 'roles: rendered pi without a pi header'
-passes 'roles: new role after render' roles "$dir" --check
-
-dir=$(fixture roles-stale)
-cp "$dir/.claude/agents/build.md" "$dir/.claude/agents/old-role.md"
-catches 'roles: stale rendered file' '.claude/agents/old-role.md' roles "$dir" --check
-
-dir=$(fixture roles-orphan-header)
-printf -- '---\nname: orphan\n---\n' >"$dir/.agents/role-headers/pi/orphan.md"
-catches 'roles: header without a body' 'orphan' roles "$dir" --check
-
-dir=$(fixture roles-orphan-body)
-printf 'Body nobody renders.\n' >"$dir/.agents/roles/orphan.md"
-catches 'roles: body without a header' 'orphan' roles "$dir" --check
+# --- agent roles: one source file per role, rendered per harness ------------
+dir=$(fixture roles)
+python3 "$dir/.agents/render-agent-roles.py"
+grep -q '^tools: Read, Bash, Skill$' "$dir/.claude/agents/code-reviewer.md" || fail 'roles: claude keys not rendered'
+grep -q '^tools: read, bash$' "$dir/.config/pi/agent/agents/code-reviewer.md" || fail 'roles: pi keys not rendered'
+! grep -q '^pi\.\|^claude\.' "$dir"/.claude/agents/*.md "$dir"/.config/pi/agent/agents/*.md || fail 'roles: a prefixed key leaked'
+[ ! -e "$dir/.config/pi/agent/agents/build.md" ] || fail 'roles: rendered pi for a role with no pi keys'
 
 [ "$failed" -eq 0 ] || exit 1
 printf 'drift-checks: ok\n'

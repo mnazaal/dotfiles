@@ -2,8 +2,6 @@
   "defaultProvider": "opencode-go",
   "defaultModel": "deepseek-v4.1-flash",
   "defaultThinkingLevel": "high",
-  "tuiMode": "fullscreen",
-  "hideThinkingBlock": false,
   "shellPath": "~/.local/scripts/pi-bash",
   "npmCommand": [
     "bun"
@@ -17,7 +15,7 @@
     "npm:@pi-archimedes/diff",
     "npm:@ogulcancelik/pi-minimal-footer"
   ],
-  "lastChangelogVersion": "1.8.0",
+  "lastChangelogVersion": "1.10.0",
   "piClaudePermissions": {
     "defaultMode": "bypassPermissions",
     "allowCatastrophic": false,

@@ -7,7 +7,7 @@ show_help() {
 crontab-sync - make the live crontab equal the tracked one
 
 USAGE:
-  crontab-sync [--help]
+  crontab-sync [--check | --help]
 
 DESCRIPTION:
   Compares the live crontab with ~/.local/cron, ignoring comments and blank
@@ -22,16 +22,23 @@ DESCRIPTION:
 
   Prints nothing when the two already agree, so it is quiet under cron.
 
+  --check changes nothing: it exits 1 when a sync would reinstall, naming each
+  tracked entry missing from the live crontab and only counting the live
+  entries missing from the tracked file, since a hand-added job may carry a
+  credential. An empty crontab passes, with a note: there is nothing to lose.
+
 ENVIRONMENT:
   CRON_FILE   tracked crontab to install (default ~/.local/cron)
 EOF
 }
 
+check=0
 case "${1:-}" in
 -h | --help)
 	show_help
 	exit 0
 	;;
+--check) check=1 ;;
 "") ;;
 *)
 	printf 'crontab-sync: unknown argument: %s\n' "$1" >&2
@@ -46,7 +53,7 @@ CRON_FILE="${CRON_FILE:-$HOME/.local/cron}"
 # hence naming the session bus socket explicitly.
 fail() { # message
 	printf '%s crontab-sync: %s\n' "$(date '+%F %T')" "$1" >&2
-	if [ ! -t 1 ] && command -v notify-send >/dev/null 2>&1; then
+	if [ "$check" = 0 ] && [ ! -t 1 ] && command -v notify-send >/dev/null 2>&1; then
 		bus="/run/user/$(id -u)/bus"
 		if [ -S "$bus" ]; then
 			DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
@@ -91,6 +98,18 @@ live_entries=$(printf '%s\n' "$live_cron" | entries)
 tracked_entries=$(entries "$CRON_FILE")
 
 [ "$live_entries" = "$tracked_entries" ] && exit 0
+
+if [ "$check" = 1 ]; then
+	if [ -z "$live_entries" ]; then
+		printf 'no crontab loaded, so no tracked entry is scheduled: crontab %s\n' "$CRON_FILE"
+		exit 0
+	fi
+	printf 'the live crontab differs from %s\n' "$CRON_FILE"
+	printf '%s\n' "$tracked_entries" | grep -vxF -e "$live_entries" | sed 's/^/  tracked but not live: /' || true
+	untracked=$(printf '%s\n' "$live_entries" | grep -cvxF -e "$tracked_entries" || true)
+	[ "$untracked" -eq 0 ] || printf "  %s live job(s) not in %s; see 'crontab -l'\n" "$untracked" "$CRON_FILE"
+	exit 1
+fi
 
 # No separate dry run: `crontab <file>` parses into a temporary copy and refuses
 # to replace the live schedule when the file has errors ("errors in crontab

@@ -1,73 +1,44 @@
 #!/usr/bin/env python3
-"""Render platform agent files from canonical role bodies and headers.
+"""Render each role file into the agent files Claude Code and pi read.
 
-The role set is read from the source tree, not listed here: a role is a body in
-.agents/roles, and a platform renders it when .agents/role-headers/<platform>
-holds a header for it (pi has no `build` header, so pi gets no `build` agent).
---check also fails on a body no platform renders, a header with no body, and a
-rendered file with no source, since each is a role the render would skip.
+A file in .agents/roles is the only source for its role. Its frontmatter holds
+the shared keys (name, description) and keys prefixed `claude.` or `pi.` that
+only that harness gets, with the prefix stripped; the body is shared. A harness
+gets the role only if the role has a key with its prefix (`build` has no `pi.`
+key, so pi gets no `build` agent). The output directories are gitignored and
+rebuilt whole on every run, so a rendered file cannot drift from its source.
+`make link` runs this before stow deploys the output.
 """
-from __future__ import annotations
-
-import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BODIES = ROOT / ".agents/roles"
-HEADERS = ROOT / ".agents/role-headers"
-PLATFORMS = {
-    "claude": ROOT / ".claude/agents",
-    "pi": ROOT / ".config/pi/agent/agents",
-}
+ROLES = ROOT / ".agents/roles"
+OUTPUT = {"claude": ROOT / ".claude/agents", "pi": ROOT / ".config/pi/agent/agents"}
 
 
-def names(directory: Path) -> set[str]:
-    return {path.stem for path in directory.glob("*.md")}
+def render(text: str, harness: str) -> str | None:
+    _, head, body = text.split("---\n", 2)
+    keys, own = [], False
+    for line in head.splitlines():
+        prefix, dot, rest = line.split(":", 1)[0].partition(".")
+        if not dot:
+            keys.append(line)
+        elif prefix == harness:
+            keys.append(line.removeprefix(f"{harness}."))
+            own = True
+    return "---\n" + "\n".join(keys) + "\n---\n" + body if own else None
 
 
-def rendered(platform: str, role: str) -> str:
-    header = (HEADERS / platform / f"{role}.md").read_text().rstrip()
-    body = (BODIES / f"{role}.md").read_text().lstrip()
-    return f"{header}\n\n{body}"
-
-
-def targets() -> tuple[dict[Path, str], list[str]]:
-    out: dict[Path, str] = {}
-    problems: list[str] = []
-    bodies = names(BODIES)
-    headed: set[str] = set()
-    for platform, directory in PLATFORMS.items():
-        roles = names(HEADERS / platform)
-        headed |= roles
-        for role in sorted(roles - bodies):
-            problems.append(f"role-headers/{platform}/{role}.md has no body in .agents/roles")
-        for role in sorted(roles & bodies):
-            out[directory / f"{role}.md"] = rendered(platform, role)
-        for stale in sorted(names(directory) - roles):
-            problems.append(f"{(directory / f'{stale}.md').relative_to(ROOT)} has no source role")
-    for role in sorted(bodies - headed):
-        problems.append(f".agents/roles/{role}.md has no header, so no platform renders it")
-    return out, problems
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    expected_files, problems = targets()
-    drift = []
-    for target, expected in expected_files.items():
-        if args.check:
-            if not target.is_file() or target.read_text() != expected:
-                drift.append(target.relative_to(ROOT))
-        else:
-            target.write_text(expected)
-    for target in drift:
-        print(f"agent file drift: {target}")
-    for problem in problems:
-        print(f"agent role drift: {problem}")
-    return 1 if drift or problems else 0
+def main() -> None:
+    for harness, out in OUTPUT.items():
+        out.mkdir(parents=True, exist_ok=True)
+        for old in out.glob("*.md"):
+            old.unlink()
+        for role in sorted(ROLES.glob("*.md")):
+            text = render(role.read_text(), harness)
+            if text is not None:
+                (out / role.name).write_text(text)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

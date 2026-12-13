@@ -29,8 +29,7 @@ make check
 =make check= needs the tools =make check-requirements= checks for; missing tools or
 formatting drift fail it rather than being skipped. It expects the
 managed links created by =make link=. It warns when
-the intentionally untracked =~/org/agenda= is absent; require it explicitly
-with =dotfiles-doctor --strict=.
+the intentionally untracked =~/org/agenda= is absent.
 
 Remove the links owned by this repository, that settings copy with its whole directory, and the crontab with the command below:
 #+begin_src bash

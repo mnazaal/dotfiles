@@ -15,7 +15,7 @@ show_help() {
 dotfiles-doctor - run lightweight dotfiles health checks
 
 USAGE:
-  dotfiles-doctor [--strict] [repo]
+  dotfiles-doctor [repo]
   dotfiles-doctor --help
 
 CHECKS:
@@ -32,9 +32,8 @@ CHECKS:
   - Claude settings are deployed and current
   - Sandbox pins have a source to bind
   - Guardrail assets exist
-  - ~/org/agenda exists and is writable (--strict only; warning otherwise)
+  - ~/org/agenda exists and is writable (warning only)
   - Screenshot dependencies are installed
-  - Optional shellcheck and shfmt availability
   - Live crontab matches the tracked file
   - Desktop session runs through mango-session
   - mango accepts its config
@@ -58,16 +57,12 @@ if [[ -n ${SANDBOX_ENGINE:-} || -n ${SANDBOX_RUNTIME:-} || -e /run/.containerenv
 fi
 skip() { printf 'skip: %s (%s)\n' "$1" "${2:-not verifiable inside the sandbox}"; }
 
-strict=0
 repo=""
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	-h | --help)
 		show_help
 		exit 0
-		;;
-	--strict)
-		strict=1
 		;;
 	-*)
 		printf 'dotfiles-doctor: unknown option: %s\n' "$1" >&2
@@ -292,14 +287,12 @@ done
 
 if [[ -d "$HOME/org/agenda" && -w "$HOME/org/agenda" ]]; then
 	ok "$HOME/org/agenda exists and writable"
-elif [[ "$strict" -eq 1 ]]; then
-	fail "$HOME/org/agenda missing or not writable"
 else
 	warn "$HOME/org/agenda missing or not writable"
 fi
 
-# warn, not fail: these are Wayland-desktop deps, and make test asserts a zero
-# doctor exit from a temp home — a headless host is not a broken deployment.
+# warn, not fail: these are Wayland-desktop deps, and a headless host is not a
+# broken deployment.
 for cmd in grim slurp wl-copy; do
 	if command -v "$cmd" >/dev/null 2>&1; then
 		ok "screenshot dependency installed: $cmd"
@@ -307,18 +300,6 @@ for cmd in grim slurp wl-copy; do
 		warn "screenshot dependency missing: $cmd"
 	fi
 done
-
-if command -v shellcheck >/dev/null 2>&1; then
-	ok "shellcheck installed"
-else
-	warn "shellcheck not installed"
-fi
-
-if command -v shfmt >/dev/null 2>&1; then
-	ok "shfmt installed"
-else
-	warn "shfmt not installed"
-fi
 
 # cron never reads the repository copy, so the live crontab and the tracked
 # file can drift in silence; crontab-sync (run by `make cron` and every 15
@@ -338,24 +319,17 @@ elif [[ "$HOME" != "$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6)" ]]; 
 	# on it couples the repository's own suite to live machine state.
 	skip "live crontab matches the tracked copy" "HOME is not this user's login home"
 else
-	live_cron=$(crontab -l 2>/dev/null || true)
-	if [[ -z "$live_cron" ]]; then
-		warn "no crontab loaded, so no tracked entry is scheduled: crontab $cron_file"
+	# crontab-sync owns the comparison; --check reports drift without printing
+	# a live-only line, which may carry a credential.
+	cron_status=0
+	cron_report=$(CRON_FILE="$cron_file" "$repo/.local/scripts/crontab-sync" --check 2>&1) || cron_status=$?
+	if [[ "$cron_status" -ne 0 ]]; then
+		fail "live crontab does not match the tracked copy (crontab-sync --check)"
+		printf '%s\n' "$cron_report" | sed 's/^/      /'
+	elif [[ -n "$cron_report" ]]; then
+		warn "$cron_report"
 	else
-		cron_drift=0
-		while IFS= read -r entry; do
-			[[ -z "$entry" ]] && continue
-			printf '%s\n' "$live_cron" | grep -qxF "$entry" && continue
-			fail "tracked cron entry is not scheduled: ${entry:0:70}"
-			cron_drift=1
-		done < <(grep -vE '^[[:space:]]*(#|$)' "$cron_file" || true)
-		while IFS= read -r entry; do
-			[[ -z "$entry" ]] && continue
-			grep -qxF "$entry" "$cron_file" && continue
-			warn "live cron entry is not tracked: ${entry:0:70}"
-			cron_drift=1
-		done < <(printf '%s\n' "$live_cron" | grep -vE '^[[:space:]]*(#|$)' || true)
-		[[ "$cron_drift" -eq 0 ]] && ok "live crontab matches the tracked copy"
+		ok "live crontab matches the tracked copy"
 	fi
 fi
 

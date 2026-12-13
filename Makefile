@@ -1,4 +1,4 @@
-.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config pi-packages audit-skills
+.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config pi-packages audit-skills
 
 help:
 	@printf '%s\n' \
@@ -7,7 +7,7 @@ help:
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
 		'session-entry - point the GDM session at mango-session (needs root, once per machine)' \
-		'check  - run tests, the drift checks (agent roles, guardrail sync, machinery binds, skill frontmatter, pi config), doctor, ShellCheck, and shfmt (Org agenda optional)' \
+		'check  - run tests, the drift checks (guardrail sync, machinery binds, skill frontmatter, pi config), doctor, ShellCheck, and shfmt (Org agenda optional)' \
 		'pi-packages - install the pi packages settings.json declares' \
 		'audit-skills - skill firing audit over the session transcripts (minutes; not part of check)'
 
@@ -23,7 +23,10 @@ CLAUDE_SETTINGS_DIR = $(HOME)/.config/claude-settings
 # .trash/ folder, and through a link into the checkout every such write landed
 # in git. It is made here rather than tracked, because stow would deploy a
 # tracked link as a link into the checkout.
+# The agent files are rendered into the checkout's gitignored .claude/agents and
+# .config/pi/agent/agents first, so stow deploys them like any other file.
 link:
+	python3 .agents/render-agent-roles.py
 	stow --target="$(HOME)" --no-folding .
 	@link="$(HOME)/.claude/settings.json"; \
 	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real file; move it first" >&2; exit 1; }; \
@@ -43,6 +46,10 @@ link:
 # install the every-15-minutes crontab-sync job keeps the two in step.
 cron: link
 	"$(HOME)/.local/scripts/crontab-sync"
+
+# crontab is the real user's whatever HOME says, so a fixture home must not
+# reach it.
+LOGIN_HOME_WITH_CRONTAB = [ "$(HOME)" = "$$(getent passwd "$$(id -un)" | cut -d: -f6)" ] && command -v crontab >/dev/null 2>&1
 
 # Undo what link deployed, driven by the repository tree rather than by a walk
 # of $HOME: stow removes its own links, and the rmdir pass clears directories
@@ -65,16 +72,19 @@ clean: clean-cron
 			-path "$(CURDIR)" -prune -o \
 			-type l -exec sh -c 'for link do target=$$(readlink -m "$$link"); case "$$target" in "$$DOTFILES"/*) rm "$$link"; rmdir -p --ignore-fail-on-non-empty "$${link%/*}" 2>/dev/null || true;; esac; done' sh {} +; \
 	fi
-	@if [ "$(HOME)" = "$$(getent passwd "$$(id -un)" | cut -d: -f6)" ] && command -v crontab >/dev/null 2>&1 && crontab -l >/dev/null 2>&1; then \
+	@if $(LOGIN_HOME_WITH_CRONTAB) && crontab -l >/dev/null 2>&1; then \
 		mkdir -p "$(HOME)/.cache" && \
 		flock "$(HOME)/.cache/crontab-sync.lock" crontab -r && echo 'clean: removed the crontab that make cron installed'; \
 	fi
 
-# Refuses, changing nothing, when the live crontab is not .local/cron. Skipped on
-# fixture homes: crontab is the real user's whatever HOME says.
+# Refuses, changing nothing, when the live crontab is not .local/cron, so
+# hand-added jobs survive. Skipped on fixture homes.
 clean-cron:
-	@if [ "$(HOME)" = "$$(getent passwd "$$(id -un)" | cut -d: -f6)" ] && command -v crontab >/dev/null 2>&1; then \
-		CRON_FILE="$(CURDIR)/.local/cron" python3 tests/check-cron-clean.py; \
+	@if $(LOGIN_HOME_WITH_CRONTAB); then \
+		CRON_FILE="$(CURDIR)/.local/cron" .local/scripts/crontab-sync --check >&2 || { \
+			echo 'clean: refusing to remove the crontab and the links; move hand-added jobs into .local/cron or remove them, then rerun' >&2; \
+			exit 1; \
+		}; \
 	fi
 
 # The one piece of this deployment that cannot be declarative: GDM reads only
@@ -86,7 +96,7 @@ session-entry:
 	sudo sed -i 's|^Exec=.*|Exec=$(HOME)/.local/scripts/mango-session|' /usr/share/wayland-sessions/mango.desktop
 	@grep -n '^Exec=' /usr/share/wayland-sessions/mango.desktop
 
-check: check-requirements test check-agent-role-sync check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config
+check: check-requirements test check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config
 	./.local/scripts/dotfiles-doctor "$(CURDIR)"
 	@SHELL_SCRIPTS="$$(find .local/scripts .config/pass-extensions .config/git/hooks tests .claude/install-mcp.sh .agents/skills -type f \( -name '*.sh' -o -name '*.bash' -o -perm /111 \) 2>/dev/null | while IFS= read -r file; do \
 		case "$$file" in *.sh|*.bash) printf '%s\n' "$$file"; continue ;; esac; \
@@ -124,7 +134,6 @@ test:
 	@bash tests/sandbox-env-test.sh
 	@bash tests/sandbox-profile-test.sh
 	@bash tests/deployment-lifecycle-test.sh
-	@bash tests/dotfiles-doctor-org-test.sh
 	@bash tests/drift-checks-test.sh
 	@bash tests/hpc-test.sh
 	@bash tests/hpc-frozen-code-test.sh
@@ -132,9 +141,6 @@ test:
 
 check-pi-config:
 	@bash tests/pi-config-check.sh
-
-check-agent-role-sync:
-	@python3 .agents/render-agent-roles.py --check
 
 # Drift check between the shared policy (what the hook enforces for BOTH agents)
 # and Claude's own permission layers. Bidirectional: a path missing from

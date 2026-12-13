@@ -4,46 +4,16 @@ set -euo pipefail
 repo=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# shellcheck source=SCRIPTDIR/lib.sh
+source "$repo/tests/lib.sh"
 mkdir -p "$tmp/bin" "$tmp/home"
 
-cat >"$tmp/bin/crontab" <<'SH'
-#!/bin/sh
-set -eu
-printf '%s\n' "$1" >>"$MOCK_TRACE"
-case "$1" in
--l)
-    if [ -f "$MOCK_DENIED" ]; then
-        printf 'You (fixture) are not allowed to access to (crontab) because of pam configuration.\n' >&2
-        exit 1
-    fi
-    if [ -f "$MOCK_READ_ERROR" ]; then
-        printf 'crontab: permission denied\n' >&2
-        exit 1
-    fi
-    if [ ! -f "$MOCK_LIVE" ]; then
-        printf 'no crontab for fixture\n' >&2
-        exit 1
-    fi
-    cat "$MOCK_LIVE"
-    ;;
--n)
-    printf 'must be privileged to set host with -n\n' >&2
-    exit 1
-    ;;
-*)
-    if grep -q INVALID "$1"; then
-        printf 'errors in crontab file, can'"'"'t install.\n' >&2
-        exit 1
-    fi
-    cp "$1" "$MOCK_LIVE"
-    ;;
-esac
-SH
+mock_crontab "$tmp/bin"
 cat >"$tmp/bin/notify-send" <<'SH'
 #!/bin/sh
 exit 0
 SH
-chmod +x "$tmp/bin/crontab" "$tmp/bin/notify-send"
+chmod +x "$tmp/bin/notify-send"
 
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH" CRON_FILE="$tmp/cron"
 export MOCK_LIVE="$tmp/live" MOCK_TRACE="$tmp/trace" MOCK_READ_ERROR="$tmp/read-error" MOCK_DENIED="$tmp/denied"
@@ -107,4 +77,29 @@ grep -q 'skipped' "$tmp/err"
 [ "$(cat "$MOCK_TRACE")" = '-l' ]
 [ ! -e "$MOCK_LIVE" ]
 
-printf 'crontab sync: first install, idempotence, invalid file, read errors and denied access pass\n'
+# --check changes nothing: it names a tracked entry missing from the live
+# crontab, counts a live-only one without printing it, and passes on agreement
+# and on an empty account.
+rm "$MOCK_DENIED"
+printf '%s\n' '0 0 * * * /bin/echo live-secret' >"$MOCK_LIVE"
+: >"$MOCK_TRACE"
+if "$repo/.local/scripts/crontab-sync" --check >"$tmp/out" 2>"$tmp/err"; then
+	printf 'crontab-sync --check accepted a drifted crontab\n' >&2
+	exit 1
+fi
+grep -qF 'tracked but not live: * * * * * /bin/true' "$tmp/out"
+grep -qF "1 live job(s) not in $CRON_FILE" "$tmp/out"
+if grep -q live-secret "$tmp/out" "$tmp/err"; then
+	printf 'crontab-sync --check printed a live-only job\n' >&2
+	exit 1
+fi
+[ "$(cat "$MOCK_TRACE")" = '-l' ]
+cp "$CRON_FILE" "$MOCK_LIVE"
+"$repo/.local/scripts/crontab-sync" --check >"$tmp/out" 2>"$tmp/err"
+[ ! -s "$tmp/out" ]
+rm "$MOCK_LIVE"
+"$repo/.local/scripts/crontab-sync" --check >"$tmp/out" 2>"$tmp/err"
+grep -q 'no crontab loaded' "$tmp/out"
+[ ! -e "$MOCK_LIVE" ]
+
+printf 'crontab sync: first install, idempotence, invalid file, read errors, denied access and --check pass\n'

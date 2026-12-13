@@ -40,22 +40,8 @@ if [[ ! -f "$ONEDRIVE_CONFIG" ]]; then
 	exit 1
 fi
 
-# --resync deletes and rebuilds the local sync database, and upstream cautions
-# against making it a startup default. It belongs to deliberate manual
-# recovery, not to a scheduled run that no one is watching.
-for arg in "$@"; do
-	case "$arg" in
-	--resync | --resync=*)
-		echo "onedrive-cron: refusing --resync in a scheduled run." >&2
-		echo "Run it by hand instead, after reading what it reports:" >&2
-		echo "  onedrive --sync --resync --dry-run" >&2
-		exit 1
-		;;
-	esac
-done
-
 status=0
-"$ONEDRIVE_BIN" --sync "$@" || status=$?
+"$ONEDRIVE_BIN" --sync || status=$?
 
 # The client refuses to sync until a --resync has been done after certain
 # configuration changes, and signals that with a dedicated exit status: 126 up
