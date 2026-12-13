@@ -24,8 +24,8 @@ trap 'chmod -R u+w "$tmp" 2>/dev/null || true; rm -r "$tmp" 2>/dev/null || true'
 # checkpoint commits through a scratch GIT_DIR that never reads a fixture's own
 # config, and git's fallback guess fails on a host whose name has no domain
 # ("unable to auto-detect email address").
-printf '[core]\n\thooksPath = %s/nohooks\n[user]\n\tname = fixture\n\temail = t@example.invalid\n' \
-	"$tmp" >"$tmp/global.gitconfig"
+identity='[user]\n\tuseConfigOnly = true\n\tname = fixture\n\temail = t@example.invalid\n'
+printf "[core]\\n\\thooksPath = %s/nohooks\\n$identity" "$tmp" >"$tmp/global.gitconfig"
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 fail() {
@@ -538,7 +538,7 @@ done
 r=$(new_repo hooks)
 git -C "$r" config core.hooksPath "$tmp/localhooks"
 printf 'MODIFIED\n' >"$r/tracked.txt"
-printf '[core]\n\thooksPath = %s/globalhooks\n' "$tmp" >"$tmp/hooks.gitconfig"
+printf "[core]\\n\\thooksPath = %s/globalhooks\\n$identity" "$tmp" >"$tmp/hooks.gitconfig"
 run_in "$r" GIT_CONFIG_GLOBAL="$tmp/hooks.gitconfig" || fail "non-zero exit with global hooks"
 [ -e "$m/global" ] || fail "the global reference-transaction hook did not run"
 [ -e "$m/local" ] && fail "the repository-local hooksPath ran on the host"
