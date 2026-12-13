@@ -20,8 +20,12 @@ trap 'chmod -R u+w "$tmp" 2>/dev/null || true; rm -r "$tmp" 2>/dev/null || true'
 
 # Hermetic git config. The checkpoint pins core.hooksPath to the GLOBAL value
 # (behavior 23), so without this the user's real global hooks would run on
-# fixture refs and decide these tests.
-printf '[core]\n\thooksPath = %s/nohooks\n' "$tmp" >"$tmp/global.gitconfig"
+# fixture refs and decide these tests. The identity lives here too: the
+# checkpoint commits through a scratch GIT_DIR that never reads a fixture's own
+# config, and git's fallback guess fails on a host whose name has no domain
+# ("unable to auto-detect email address").
+printf '[core]\n\thooksPath = %s/nohooks\n[user]\n\tname = fixture\n\temail = t@example.invalid\n' \
+	"$tmp" >"$tmp/global.gitconfig"
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 fail() {
