@@ -7,10 +7,9 @@ set -euo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 settings="$repo/.config/pi/agent/settings.json"
-models_config="$repo/.config/pi/agent/models.json"
 mcp_config="$repo/.config/pi/agent/mcp.json"
 
-python3 - "$settings" "$models_config" "$mcp_config" <<'PY'
+python3 - "$settings" "$mcp_config" <<'PY'
 import json
 import sys
 
@@ -19,9 +18,7 @@ assert settings.get("shellPath") == "~/.local/scripts/pi-bash"
 models = settings.get("enabledModels", [])
 assert not any("gpt-5.6" in model for model in models)
 assert settings["piClaudePermissions"]["planModeAllowedMcpServers"] == ["asta-mcp"]
-model_config = json.load(open(sys.argv[2], encoding="utf-8"))
-assert "gpt-5.6" not in json.dumps(model_config)
-mcp_config = json.load(open(sys.argv[3], encoding="utf-8"))
+mcp_config = json.load(open(sys.argv[2], encoding="utf-8"))
 assert set(mcp_config["mcpServers"]) == {"asta-mcp"}
 assert mcp_config["mcpServers"]["asta-mcp"]["headers"]["x-api-key"] == "!pass show asta-mcp"
 PY

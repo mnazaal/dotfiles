@@ -22,7 +22,7 @@ mkdir -p \
 	"$home/.local/share/gnupg" "$home/.local/share/pass" \
 	"$home/.local/share/password-store" "$home/.local/share/keyrings" \
 	"$home/.local/share/mail" "$home/.local/share/zsh" "$home/.local/state/zsh" \
-	"$home/.cache/git/credential" "$home/.local/state/headroom" "$home/.local/state/nvim" \
+	"$home/.cache/git/credential" "$home/.local/state/nvim" \
 	"$home/org/roam" "$home/org/agenda" "$home/org/agents" \
 	"$home/dotfiles/.agents/guardrails" "$home/dotfiles/.agents/skills" \
 	"$home/projects/demo/src" "$project" "$home/.config/onedrive" \

@@ -47,18 +47,6 @@ export TEXMFVAR="$XDG_CACHE_HOME/texlive"
 export JULIA_DEPOT_PATH="$XDG_DATA_HOME/julia"
 
 export PI_CODING_AGENT_DIR="$XDG_CONFIG_HOME/pi/agent"
-# Headroom defaults its workspace to ~/.headroom, so a bare
-# `headroom savings|dashboard|inspect|perf` read an empty workspace and
-# reported nothing. Export it here for the CLI. The PROXY gets it from the
-# systemd drop-in instead: a service does not read this file, which is how the
-# whole lossy-compression config was silently lost once already.
-export HEADROOM_WORKSPACE_DIR="$XDG_STATE_HOME/headroom"
-export HEADROOM_SAVINGS_PROFILE="general"
-export HEADROOM_MODE=cache
-export HEADROOM_TOOL_SEARCH=1
-export HEADROOM_PROTECT_READS=1
-export HEADROOM_DISABLE_KOMPRESS=1
-export HEADROOM_DISABLE_KOMPRESS_FALLBACK=1
 
 export PATH="$GOPATH/bin:$PATH"
 export PATH="$CARGO_HOME/bin:$PATH"

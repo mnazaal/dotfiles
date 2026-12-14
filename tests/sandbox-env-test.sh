@@ -50,8 +50,7 @@ assert_profile_env() { # profile allowlisted names... -- excluded names...
 		HOME="$home" PATH="$bin:$PATH" SANDBOX_PROFILE_PATH="$repo/.config/sandbox" \
 			SANDBOX_CAPTURE="$capture" \
 			ASTA_MCP_API_KEY=asta-key OPENROUTER_API_KEY=openrouter-key \
-			HEADROOM_PORT=8787 PI_CODING_AGENT_DIR="$home/.config/pi/agent" \
-			ANTHROPIC_BASE_URL=http://127.0.0.1:8787 ENABLE_TOOL_SEARCH=false \
+			PI_CODING_AGENT_DIR="$home/.config/pi/agent" \
 			EDITOR=nvim UNRELATED_SECRET=must-not-reach-container \
 			"$repo/.local/scripts/sandbox" -p "$profile" -- /bin/true
 	)
@@ -62,7 +61,7 @@ assert_profile_env() { # profile allowlisted names... -- excluded names...
 
 	args=$(<"$capture")
 	# Match whole lines: the fake writes one argv token per line, so a loose match
-	# would let HEADROOM_ANTHROPIC_BASE_URL satisfy ANTHROPIC_BASE_URL.
+	# would let OLD_ASTA_MCP_API_KEY satisfy ASTA_MCP_API_KEY.
 	for name in "${expected[@]}"; do
 		case $'\n'"$args" in *$'\n--unsetenv'$'\n'"$name"$'\n'*)
 			printf '%s profile stripped %s, which it must forward\n' "$profile" "$name" >&2
