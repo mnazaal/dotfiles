@@ -106,7 +106,8 @@ check: check-requirements test check-guardrails-native-sync check-machinery-ro-s
 	[ -n "$$SHELL_SCRIPTS" ] || { echo 'check: no shell scripts found' >&2; exit 1; }; \
 	SC_STATUS=0; \
 	printf '%s\n' "$$SHELL_SCRIPTS" | tr '\n' '\0' | xargs -0 shellcheck --severity=warning || SC_STATUS=$$?; \
-	SHFMT_FILES="$$(printf '%s\n' "$$SHELL_SCRIPTS" | tr '\n' '\0' | xargs -0 shfmt -l)" || exit 1; \
+	SHFMT_FILES="$$(printf '%s\n' "$$SHELL_SCRIPTS" | tr '\n' '\0' | xargs -0 shfmt -l)" || \
+		[ -n "$$SHFMT_FILES" ] || { echo 'check: shfmt failed to run' >&2; exit 1; }; \
 	if [ -n "$$SHFMT_FILES" ]; then \
 		echo 'shfmt would reformat:' >&2; \
 		printf '%s\n' "$$SHFMT_FILES" >&2; \
