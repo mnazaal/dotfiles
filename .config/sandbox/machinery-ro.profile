@@ -43,7 +43,9 @@ RO_LAST+=(
 	# one fails the suite instead of waiting to be noticed.
 	"$H/.local/share/cargo/bin"
 	"$H/.local/share/go/bin"
-	"$H/.local/share/pkgit/kitty/HEAD/kitty/launcher"
+	# The whole pkgit tree, not just the one launcher on PATH: 98 ~/.local/bin
+	# wrappers exec binaries from here, and every one of them was writable.
+	"$H/.local/share/pkgit"
 	# The fourth of the same class, 2026-09-09. Pinned as the TREE, not as the
 	# PATH entry: that entry is $H/.local/share/fnm/aliases/default/bin, and
 	# aliases/default is a SYMLINK into node-versions/<v>/installation. bwrap

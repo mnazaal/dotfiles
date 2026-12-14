@@ -15,7 +15,6 @@
     "npm:@pi-archimedes/diff",
     "npm:@ogulcancelik/pi-minimal-footer"
   ],
-  "lastChangelogVersion": "1.10.0",
   "piClaudePermissions": {
     "defaultMode": "bypassPermissions",
     "allowCatastrophic": false,
@@ -29,11 +28,6 @@
     ]
   },
   "theme": "dark",
-  "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
-    "{\"source\":\"git:github.com/nicobailon/pi-subagents\",\"scope\":\"user\"}": "0.90.0"
-  },
-  "deviceId": "ac54432e-f397-4616-988e-8225106668e4",
   "enabledModels": [
     "opencode-go/deepseek-v4.1-flash",
     "opencode-go/deepseek-v4-pro",

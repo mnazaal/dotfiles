@@ -2,7 +2,7 @@
 
 help:
 	@printf '%s\n' \
-		'link   - stow repository files, deploy the read-only Claude settings, point ~/.claude/skills at ~/.agents/skills' \
+		'link   - stow repository files, deploy the read-only Claude settings and a writable pi settings copy, point ~/.claude/skills at ~/.agents/skills' \
 		'cron   - link, then install .local/cron as the whole live crontab (per host, once)' \
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
@@ -28,6 +28,7 @@ CLAUDE_SETTINGS_DIR = $(HOME)/.config/claude-settings
 link:
 	python3 .agents/render-agent-roles.py
 	stow --target="$(HOME)" --no-folding .
+	python3 .agents/deploy-pi-settings.py .config/pi/agent/settings.json "$(HOME)/.config/pi/agent/settings.json"
 	@link="$(HOME)/.claude/settings.json"; \
 	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real file; move it first" >&2; exit 1; }; \
 	mkdir -p "$(CLAUDE_SETTINGS_DIR)"; \
@@ -122,22 +123,20 @@ check-requirements:
 	done
 	@python3 -c 'import yaml' || { echo 'check: PyYAML is required' >&2; exit 1; }
 
+# Every file runs even after one fails, so a red run names all the failures at
+# once instead of hiding the files below the first one.
+TESTS = crontab-sync clean-cron zsh-plugins agent-checkpoint guardrails-skill-state \
+	pi-shim git-hooks-confinement sandbox-env sandbox-profile deployment-lifecycle \
+	drift-checks hpc hpc-frozen-code
+
 test:
-	@bash tests/crontab-sync-test.sh
-	@bash tests/clean-cron-test.sh
-	@bash tests/zsh-plugins-test.sh
-	@bash tests/agent-checkpoint-test.sh
-	@bash tests/guardrails-skill-state-test.sh
-	@bash tests/pi-shim-test.sh
-	@if command -v emacs >/dev/null 2>&1; then emacs --batch -Q --script tests/emacs-sensitive-test.el; else echo 'skip: emacs sensitive-file test (emacs not installed)'; fi
-	@bash tests/git-hooks-confinement-test.sh
-	@bash tests/sandbox-env-test.sh
-	@bash tests/sandbox-profile-test.sh
-	@bash tests/deployment-lifecycle-test.sh
-	@bash tests/drift-checks-test.sh
-	@bash tests/hpc-test.sh
-	@bash tests/hpc-frozen-code-test.sh
-	@bun test ./tests/guardrails-severity-test.ts
+	@failed=; \
+	for t in $(TESTS); do bash "tests/$$t-test.sh" || failed="$$failed $$t"; done; \
+	if command -v emacs >/dev/null 2>&1; then \
+		emacs --batch -Q --script tests/emacs-sensitive-test.el || failed="$$failed emacs-sensitive"; \
+	else echo 'skip: emacs sensitive-file test (emacs not installed)'; fi; \
+	bun test ./tests/guardrails-severity-test.ts || failed="$$failed guardrails-severity"; \
+	[ -z "$$failed" ] || { echo "make test: failed:$$failed" >&2; exit 1; }
 
 check-pi-config:
 	@bash tests/pi-config-check.sh

@@ -255,6 +255,17 @@ if cmp -s "$repo/.claude/settings.json" "$HOME/.claude/settings.json"; then
 else
 	fail "Claude settings stale or missing; run make link"
 fi
+# pi's settings are a writable copy too (pi records its own state in it): the
+# tracked keys must match, or a pulled change has not reached pi.
+if python3 - "$repo/.config/pi/agent/settings.json" "$HOME/.config/pi/agent/settings.json" <<'PY' 2>/dev/null; then
+import json, sys
+tracked, deployed = (json.load(open(p)) for p in sys.argv[1:])
+sys.exit(any(deployed.get(k) != v for k, v in tracked.items()))
+PY
+	ok "pi settings deployed"
+else
+	fail "pi settings stale or missing; run make link"
+fi
 # Read-only pins whose source lives outside the repository: the sandbox binds a
 # path only if it exists, so a relocated toolchain turns a pin into nothing at
 # all. Nothing else notices — the profile still lists it and the tests still

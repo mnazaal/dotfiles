@@ -58,7 +58,8 @@ fetches, fast-forwards, rebuilds and installs in place.
 pkgit's own working directory is inside it; the clone that follows then fails on
 `getcwd()`, leaving a checkout with no worktree files that `pkgit -i` refuses to
 repair (it reports "already installed"). Recovery is
-`rm -rf ~/.local/share/pkgit/<pkg> && pkgit -i <pkg>`.
+`rm -rf "${PREFIX:-$HOME/.local}/share/pkgit/<pkg>" && pkgit -i <pkg>`, with
+the recipe's `PREFIX` set (curl's is `$HOME/.local/opt/curl`).
 
 pkgit exits 0 even when a build fails, so never chain it with `&&`; check the
 installed artifact instead.

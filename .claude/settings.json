@@ -81,7 +81,7 @@
       "Edit(~/.local/share/bun/bin/**)",
       "Edit(~/.local/share/cargo/bin/**)",
       "Edit(~/.local/share/go/bin/**)",
-      "Edit(~/.local/share/pkgit/kitty/HEAD/kitty/launcher/**)",
+      "Edit(~/.local/share/pkgit/**)",
       "Edit(~/.config/git/config)",
       "Edit(~/dotfiles/.config/git/config)",
       "Edit(~/.config/systemd/**)",

@@ -35,8 +35,31 @@ export PATH="$tmp/bin:$PATH" CRONTAB_CALLS="$tmp/crontab-calls"
 # checkout; link must replace it.
 mkdir -p "$home/.claude"
 ln -s ../dotfiles/.claude/skills "$home/.claude/skills"
+# ...and pi's settings as a stow link, which link must turn into a real file.
+mkdir -p "$home/.config/pi/agent"
+ln -s ../../../dotfiles/.config/pi/agent/settings.json "$home/.config/pi/agent/settings.json"
 
 make --no-print-directory -C "$repo" link HOME="$home" >/dev/null
+
+pi_settings="$home/.config/pi/agent/settings.json"
+[ -f "$pi_settings" ] && [ ! -L "$pi_settings" ] && [ -w "$pi_settings" ] || {
+	printf 'make link did not replace the pi settings link with a writable file\n' >&2
+	exit 1
+}
+python3 - "$pi_settings" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["deviceId"], d["theme"], d["stale"] = "kept", "changed", 1
+json.dump(d, open(sys.argv[1], "w"))
+PY
+make --no-print-directory -C "$repo" link HOME="$home" >/dev/null
+python3 - "$repo/.config/pi/agent/settings.json" "$pi_settings" <<'PY' || exit 1
+import json, sys
+tracked, deployed = (json.load(open(p)) for p in sys.argv[1:])
+want = {**tracked, "deviceId": "kept"}
+if deployed != want:
+    sys.exit(f"pi settings after relink: want tracked keys plus deviceId, got {deployed}")
+PY
 
 # Claude Code writes into ~/.claude/skills (it installs and trashes skills of
 # its own there), so that path must reach the deployed tree, never the checkout.

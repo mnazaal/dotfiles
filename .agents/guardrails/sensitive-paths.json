@@ -85,7 +85,7 @@
     "~/.local/share/bun/bin",
     "~/.local/share/cargo/bin",
     "~/.local/share/go/bin",
-    "~/.local/share/pkgit/kitty/HEAD/kitty/launcher",
+    "~/.local/share/pkgit",
     "~/.config/git/config",
     "~/dotfiles/.config/git/config",
     "~/.config/systemd",

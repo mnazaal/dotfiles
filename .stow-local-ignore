@@ -18,4 +18,5 @@
 ^/\.agents/skills/synced$
 ^/\.claude/settings\.json$
 ^/\.claude/settings\.local\.json$
+^/\.config/pi/agent/settings\.json$
 \.cc-writes$

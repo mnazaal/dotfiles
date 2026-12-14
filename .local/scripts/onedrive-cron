@@ -10,6 +10,21 @@ set -euo pipefail
 # Logging is not passed here — `enable_logging` and `log_dir` in the tracked
 # config send it to ~/.local/state/onedrive/, which is what cron needs given it
 # has no terminal to write to.
+# This job is the ~/org backup's only transport, and a failure that never heals
+# by itself otherwise reaches only a log nobody reads. Same notifier as cal-sync-cron, deliberately copied.
+report() { # message
+	printf '%s onedrive-cron: %s\n' "$(date '+%F %T')" "$1" >&2
+	if [ -t 1 ]; then
+		return 0
+	fi
+	command -v notify-send >/dev/null 2>&1 || return 0
+	bus="/run/user/$(id -u)/bus"
+	[ -S "$bus" ] || return 0
+	DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+		notify-send --app-name=onedrive-cron --urgency=critical \
+		"OneDrive sync broken" "$1" || true
+}
+
 ONEDRIVE_BIN=/usr/bin/onedrive
 ONEDRIVE_CONFIG="$HOME/.config/onedrive/config"
 
@@ -31,12 +46,12 @@ if [[ -d "$CURL_PREFIX/lib" ]]; then
 fi
 
 if [[ ! -x "$ONEDRIVE_BIN" ]]; then
-	echo "onedrive-cron: onedrive binary not executable: $ONEDRIVE_BIN" >&2
+	report "onedrive binary not executable: $ONEDRIVE_BIN"
 	exit 1
 fi
 
 if [[ ! -f "$ONEDRIVE_CONFIG" ]]; then
-	echo "onedrive-cron: config not found: $ONEDRIVE_CONFIG" >&2
+	report "config not found: $ONEDRIVE_CONFIG"
 	exit 1
 fi
 
@@ -48,9 +63,9 @@ status=0
 # to v2.5.11, 78 from v2.5.12. Both are recognised so that upgrading the client
 # does not turn this into an unexplained recurring cron failure.
 if [[ "$status" -eq 126 || "$status" -eq 78 ]]; then
-	echo "onedrive-cron: the client requires a --resync before it will sync (exit $status)." >&2
-	echo "Inspect what it would do, then run it:" >&2
-	echo "  onedrive --sync --resync --dry-run" >&2
+	report "the client requires a --resync before it will sync (exit $status). Inspect what it would do, then run it: onedrive --sync --resync --dry-run"
 fi
+# Any other failure (offline, a transient server error) is left to the log:
+# it heals on its own, and a critical notification every 15 minutes would not.
 
 exit "$status"
