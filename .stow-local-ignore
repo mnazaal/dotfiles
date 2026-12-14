@@ -19,4 +19,5 @@
 ^/\.claude/settings\.json$
 ^/\.claude/settings\.local\.json$
 ^/\.config/pi/agent/settings\.json$
+^/\.config/antigravity/settings\.json$
 \.cc-writes$

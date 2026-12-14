@@ -95,7 +95,12 @@
       "Edit(~/.config/pi/agent/mcp.json)",
       "Edit(~/dotfiles/.config/pi/agent/mcp.json)",
       "Edit(~/.local/share/**)",
-      "Edit(~/.local/bin/**)"
+      "Edit(~/.local/bin/**)",
+      "Edit(~/.config/antigravity/**)",
+      "Edit(~/dotfiles/.config/antigravity/**)",
+      "Edit(~/.local/state/gemini/antigravity-cli/settings.json)",
+      "Edit(~/.local/state/gemini/antigravity-cli/bin/**)",
+      "Edit(~/.local/state/gemini/antigravity-cli/builtin/**)"
     ],
     "defaultMode": "bypassPermissions"
   },

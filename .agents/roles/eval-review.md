@@ -9,6 +9,9 @@ pi.systemPromptMode: replace
 pi.inheritProjectContext: true
 pi.inheritGlobalContext: true
 pi.inheritSkills: false
+agy.tools: [read_file]
+agy.subagent: true
+agy.mainAgent: false
 ---
 
 - Role: ML evaluation reviewer.

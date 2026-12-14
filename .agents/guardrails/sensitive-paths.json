@@ -45,8 +45,29 @@
     ".password-store"
   ],
   "protected_write_globs": [
-    "**/*.tex"
+    "**/*.tex",
+    "**/.agents/hooks.json",
+    "**/.agents/mcp_config.json",
+    "**/.agents/plugins.json",
+    "**/.agents/plugins/**",
+    "**/.agent/hooks.json",
+    "**/.agent/mcp_config.json",
+    "**/.agent/plugins.json",
+    "**/.agent/plugins/**",
+    "**/_agents/hooks.json",
+    "**/_agents/mcp_config.json",
+    "**/_agents/plugins.json",
+    "**/_agents/plugins/**",
+    "**/_agent/hooks.json",
+    "**/_agent/mcp_config.json",
+    "**/_agent/plugins.json",
+    "**/_agent/plugins/**",
+    "**/.agents/plugins",
+    "**/.agent/plugins",
+    "**/_agents/plugins",
+    "**/_agent/plugins"
   ],
+  "_protected_write_globs_comment": "Besides *.tex: agy loads hooks, MCP servers and plugins from a project's .agents/ (also .agent/, _agents/, _agent/) and runs them on the HOST, outside the Bash sandbox. A Bash command can write the repository, so a planted file there would escape the sandbox on the next agy session. Typed writes to them are refused for every agent; a Bash command is refused when it names one of these files, or the plugins/ directory, in anything but a plain read. The Bash half is the text scan: a command that reaches the path without naming it (`cp x .agents/`, `cd .agents && ... > hooks.json`) still gets through. The bare dot-directories are deliberately not listed: as globs they refused routine commands such as `cd .agents && ...`, `git restore .agents` and `du -sh ~/.agents` for every agent, and a Python package named _agent. plugins/** also covers files that are not agy's, such as another tool's plugins/marketplace.json.",
   "_protected_glob_readers_comment": "A Bash command naming a protected_write_globs match is refused unless it is a plain read: every step one of these commands, with no redirect, variable, loop or substitution. A tool earns a place here by having no option that writes or runs something, or an option check in core.ts that closes it (TeX engines take an allowlist of flags there). Tools with an output option (sort, uniq, chktex, texcount, biber) and ones that evaluate their arguments (printf, test, [[) stay out. A TeX document can still write when compiled, because nothing here reads the document.",
   "protected_glob_readers": [
     "cat", "cd", "cmp", "cut", "diff", "echo", "egrep", "fgrep", "find", "git", "grep", "head", "latex",
@@ -99,6 +120,11 @@
     "~/.config/pi/agent/mcp.json",
     "~/dotfiles/.config/pi/agent/mcp.json",
     "~/.local/share",
-    "~/.local/bin"
+    "~/.local/bin",
+    "~/.config/antigravity",
+    "~/dotfiles/.config/antigravity",
+    "~/.local/state/gemini/antigravity-cli/settings.json",
+    "~/.local/state/gemini/antigravity-cli/bin",
+    "~/.local/state/gemini/antigravity-cli/builtin"
   ]
 }

@@ -2,7 +2,7 @@
 
 help:
 	@printf '%s\n' \
-		'link   - stow repository files, deploy the read-only Claude settings and a writable pi settings copy, point ~/.claude/skills at ~/.agents/skills' \
+		'link   - stow repository files, deploy the read-only Claude settings and writable pi and agy settings copies, point ~/.claude/skills at ~/.agents/skills, relocate ~/.gemini' \
 		'cron   - link, then install .local/cron as the whole live crontab (per host, once)' \
 		'clean  - remove owned links and the crontab cron installed; refuse if the crontab was edited by hand (DEEP=1 sweeps stale links)' \
 		'test   - run isolated repository behavior tests' \
@@ -23,8 +23,17 @@ CLAUDE_SETTINGS_DIR = $(HOME)/.config/claude-settings
 # .trash/ folder, and through a link into the checkout every such write landed
 # in git. It is made here rather than tracked, because stow would deploy a
 # tracked link as a link into the checkout.
-# The agent files are rendered into the checkout's gitignored .claude/agents and
-# .config/pi/agent/agents first, so stow deploys them like any other file.
+# The agent files are rendered into the checkout's gitignored .claude/agents,
+# .config/pi/agent/agents and .config/antigravity/agents first, so stow deploys
+# them like any other file.
+#
+# agy (Antigravity CLI) hardcodes ~/.gemini, and no variable moves it, so the
+# directory becomes one link to its XDG state home. Its global customization
+# root inside it, config/, is a second link to ~/.config/antigravity, where
+# stow deploys the tracked hooks, rules and MCP config. Its settings.json holds
+# agy's own sign-in and grants, so it is a generated copy, like pi's.
+AGY_STATE_DIR = $(HOME)/.local/state/gemini
+
 link:
 	python3 .agents/render-agent-roles.py
 	stow --target="$(HOME)" --no-folding .
@@ -39,6 +48,14 @@ link:
 	@link="$(HOME)/.claude/skills"; \
 	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real directory; move it first" >&2; exit 1; }; \
 	ln -sfn ../.agents/skills "$$link"
+	@link="$(HOME)/.gemini"; \
+	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real directory; move it to $(AGY_STATE_DIR) first" >&2; exit 1; }; \
+	mkdir -p "$(AGY_STATE_DIR)"; \
+	ln -sfn .local/state/gemini "$$link"
+	@link="$(AGY_STATE_DIR)/config"; \
+	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real directory; move its files to ~/.config/antigravity first" >&2; exit 1; }; \
+	ln -sfn ../../../.config/antigravity "$$link"
+	python3 .agents/deploy-agy-settings.py .config/antigravity/settings.json .agents/guardrails/sensitive-paths.json "$(AGY_STATE_DIR)/antigravity-cli/settings.json"
 
 # Installing the schedule is a per-host decision, so it is its own target rather
 # than part of link: a crontab says what this machine runs, and the same link on
@@ -66,6 +83,8 @@ clean: clean-cron
 	@if [ "$$(readlink "$(HOME)/.claude/settings.json")" = "$(CLAUDE_SETTINGS_DIR)/settings.json" ]; then rm "$(HOME)/.claude/settings.json"; fi
 	@if [ -d "$(CLAUDE_SETTINGS_DIR)" ]; then chmod u+w "$(CLAUDE_SETTINGS_DIR)" && rm -rf "$(CLAUDE_SETTINGS_DIR)"; fi
 	@if [ "$$(readlink "$(HOME)/.claude/skills")" = "../.agents/skills" ]; then rm "$(HOME)/.claude/skills"; fi
+	@if [ "$$(readlink "$(AGY_STATE_DIR)/config")" = "../../../.config/antigravity" ]; then rm "$(AGY_STATE_DIR)/config"; fi
+	@if [ "$$(readlink "$(HOME)/.gemini")" = ".local/state/gemini" ]; then rm "$(HOME)/.gemini"; fi
 	@cd "$(CURDIR)" && find . -mindepth 1 -path ./.git -prune -o -type d -print | LC_ALL=C sort -r | sed 's|^\./||' | \
 		while IFS= read -r dir; do rmdir "$(HOME)/$$dir" 2>/dev/null || true; done
 	@if [ -n "$(DEEP)" ]; then \
@@ -127,7 +146,7 @@ check-requirements:
 # Every file runs even after one fails, so a red run names all the failures at
 # once instead of hiding the files below the first one.
 TESTS = crontab-sync clean-cron zsh-plugins agent-checkpoint guardrails-skill-state \
-	pi-shim git-hooks-confinement sandbox-env sandbox-profile deployment-lifecycle \
+	pi-shim agy-hook git-hooks-confinement sandbox-env sandbox-profile deployment-lifecycle \
 	drift-checks hpc hpc-frozen-code
 
 test:

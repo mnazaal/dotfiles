@@ -72,9 +72,26 @@ PY
 	exit 1
 }
 
+# agy hardcodes ~/.gemini: it must be a link to the XDG state home, whose
+# config/ reaches the stowed hooks, and its settings a real file agy can write.
+[ "$(readlink "$home/.gemini")" = ".local/state/gemini" ] || {
+	printf 'make link did not point ~/.gemini at ~/.local/state/gemini\n' >&2
+	exit 1
+}
+[ -f "$home/.gemini/config/hooks.json" ] || {
+	printf 'the .gemini/config link does not reach the stowed .config/antigravity\n' >&2
+	exit 1
+}
+agy_settings="$home/.local/state/gemini/antigravity-cli/settings.json"
+[ -f "$agy_settings" ] && [ ! -L "$agy_settings" ] && [ -w "$agy_settings" ] || {
+	printf 'make link did not deploy agy settings as a writable file\n' >&2
+	exit 1
+}
+
 for path in \
 	".zshenv" \
 	".claude/hooks/guardrails.ts" \
+	".config/antigravity/hooks.json" \
 	".agents/guardrails/core.ts"; do
 	[ -L "$home/$path" ] || {
 		printf 'make link did not create expected link: %s\n' "$path" >&2
@@ -125,6 +142,11 @@ done
 
 [ ! -L "$home/.claude/skills" ] || {
 	printf 'make clean left the ~/.claude/skills link behind\n' >&2
+	exit 1
+}
+
+[ ! -L "$home/.gemini" ] && [ ! -L "$home/.local/state/gemini/config" ] || {
+	printf 'make clean left an agy link behind\n' >&2
 	exit 1
 }
 

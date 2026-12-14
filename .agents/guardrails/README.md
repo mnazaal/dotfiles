@@ -1,7 +1,7 @@
 # Agent guardrails
 
 Single source of truth for the bash/path guards shared by coding agents
-(Claude Code and pi). Data and logic is here; each harness has a thin
+(Claude Code, pi and agy). Data and logic is here; each harness has a thin
 adapter that wires its hook API to this core.
 
 ## Layout
@@ -22,6 +22,7 @@ Adapters (thin, import `core.ts`):
 |--------|---------------------------------------------|------------------------------------|
 | Claude | `.claude/hooks/guardrails.ts`               | bun CLI PreToolUse (settings.json) |
 | pi     | `.config/pi/agent/extensions/guardrails.ts` | `tool_call` extension              |
+| agy    | `.config/antigravity/hooks/guardrails.ts`   | bun CLI PreToolUse + PreInvocation (`hooks.json`) |
 
 ## Decisions
 
@@ -38,6 +39,9 @@ Adapters map:
 - Claude → PreToolUse `permissionDecision` (deny / ask)
 - pi → block (deny) / prompt then block-if-declined (ask); with no UI it fails
   closed and blocks
+- agy → `decision` deny / ask. agy runs user hooks fail-open, so the shell
+  wrapper in `hooks.json` prints the deny when bun fails; a hook timeout still
+  lets the call through, and nothing in the adapter can close that
 
 Adapters normalize host payloads to a `ToolEvent` (`command`, `paths`, `urls`,
 `tool`, `cwd`, `operation`) and call `createGuardrails(agent).evaluate(event,
@@ -129,12 +133,13 @@ The Bash scan in `core.ts` reads command text, and a shell can spell one effect
 many ways, so the scan catches mistakes and is not a boundary. The table names
 the layer behind each protection:
 
-| Protection | Bash, Claude | Bash, pi | Typed file tools |
-|------------|--------------|----------|------------------|
-| Credentials unreadable | sandbox `denyRead`, built from the `Read()` denies | never bound, or `MASK` in `machinery-ro.profile` | this hook, and Claude's `Read()` denies |
-| Machinery unwritable | sandbox `denyWrite`, built from the `Edit()` denies | `RO_LAST` in `machinery-ro.profile` | this hook, and Claude's `Edit()` denies |
+| Protection | Bash, Claude | Bash, pi and agy | Typed file tools |
+|------------|--------------|------------------|------------------|
+| Credentials unreadable | sandbox `denyRead`, built from the `Read()` denies | never bound, or `MASK` in `machinery-ro.profile` | this hook, Claude's `Read()` denies, agy's generated `read_file()` denies |
+| Machinery unwritable | sandbox `denyWrite`, built from the `Edit()` denies | `RO_LAST` in `machinery-ro.profile` | this hook, Claude's `Edit()` denies, agy's generated `write_file()` denies |
 | Agent commits stay on agent branches | the shared git hooks | the shared git hooks | not applicable |
 | Agents do not commit hand-written `.tex` | `reference-transaction` | `reference-transaction` | this hook denies typed writes to `*.tex` |
+| Agents do not plant agy project hooks, MCP servers or plugins (`.agents/hooks.json`, …) | this scan only | this scan only | this hook (`protected_write_globs`) |
 | Dangerous commands | this scan only | this scan only | not applicable |
 
 `make check-guardrails-native-sync` and `make check-machinery-ro-sync` keep the

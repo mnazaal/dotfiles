@@ -95,6 +95,15 @@ Both harnesses keep their host process outside the Bash boundary.
   file tools. Pi and its loaded extensions are therefore trusted host code,
   matching Claude's trust model.
 
+- **`agy`** (Antigravity CLI) has no `shellPath`, and its own terminal
+  sandbox needs unprivileged user namespaces, which AppArmor withholds here,
+  so it silently does nothing. Its PreToolUse hook
+  (`~/.config/antigravity/hooks/guardrails.ts`) rewrites each allowed
+  `run_command` to `AGENT_BRANCH_PREFIX=agy sandbox -p agent -- /bin/bash -c
+  '…'`. agy runs user hooks fail-open, so a hook that times out leaves that
+  one command unsandboxed: a weaker guarantee than pi's `shellPath`.
+  `tests/agy-hook-test.sh` verifies the rewrite.
+
 `tests/sandbox-profile-test.sh` verifies the shared agent profile's kernel
 boundary; `tests/pi-shim-test.sh` verifies the two Pi launch paths.
 

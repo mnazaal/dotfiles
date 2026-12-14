@@ -58,6 +58,7 @@ __pycache__/
 
 # Rendered from .agents/roles by `make link`; the role files are the source
 .config/pi/agent/agents/
+.config/antigravity/agents/
 
 # Standing plan and personal notes — local working documents, deliberately untracked
 PLAN.md

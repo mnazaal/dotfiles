@@ -1,0 +1,23 @@
+{
+  "guardrails": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/antigravity/hooks/guardrails.ts\"; if [ -f \"$f\" ] && bun \"$f\"; then exit 0; fi; printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"guardrail hook failed to run (missing bun, or policy JSON missing/malformed) — denied, fail closed; see the agy log\"}'",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "f=\"$HOME/.config/antigravity/hooks/guardrails.ts\"; [ -f \"$f\" ] && bun \"$f\" || printf '{}\\n'",
+        "timeout": 30
+      }
+    ]
+  }
+}

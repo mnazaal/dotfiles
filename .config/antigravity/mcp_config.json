@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "asta-mcp": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "ASTA_KEY=$(pass show asta-mcp) || exit 1; export ASTA_KEY MCP_REMOTE_CONFIG_DIR=\"${XDG_STATE_HOME:-$HOME/.local/state}/mcp-remote\"; exec bunx mcp-remote https://asta-tools.allen.ai/mcp/v1 --header 'x-api-key:${ASTA_KEY}'"
+      ]
+    }
+  }
+}

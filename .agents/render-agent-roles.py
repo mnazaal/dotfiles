@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Render each role file into the agent files Claude Code and pi read.
+"""Render each role file into the agent files Claude Code, pi and agy read.
 
 A file in .agents/roles is the only source for its role. Its frontmatter holds
-the shared keys (name, description) and keys prefixed `claude.` or `pi.` that
+the shared keys (name, description) and keys prefixed `claude.`, `pi.` or `agy.` that
 only that harness gets, with the prefix stripped; the body is shared. A harness
 gets the role only if the role has a key with its prefix (`build` has no `pi.`
 key, so pi gets no `build` agent). The output directories are gitignored and
@@ -13,7 +13,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = ROOT / ".agents/roles"
-OUTPUT = {"claude": ROOT / ".claude/agents", "pi": ROOT / ".config/pi/agent/agents"}
+OUTPUT = {
+    "claude": ROOT / ".claude/agents",
+    "pi": ROOT / ".config/pi/agent/agents",
+    "agy": ROOT / ".config/antigravity/agents",
+}
 
 
 def render(text: str, harness: str) -> str | None:

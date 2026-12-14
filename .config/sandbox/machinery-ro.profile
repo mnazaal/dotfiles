@@ -61,6 +61,7 @@ RO_LAST+=(
 	"$H/dotfiles/.config/git/config"
 	"$H/dotfiles/.config/systemd"
 	"$H/dotfiles/.config/pi/agent/mcp.json"
+	"$H/dotfiles/.config/antigravity"
 	# crontab-sync installs this file unsandboxed every 15 minutes.
 	"$H/dotfiles/.local/cron"
 )
@@ -87,6 +88,7 @@ MASK+=(
 	"$H/.local/share/mail"
 	"$H/.local/share/zsh"
 	"$H/.local/state/zsh"
+	"$H/.local/state/gemini" # agy transcripts and its !-command history
 )
 
 # Credentials under agent.profile's read-only ~/.config bind and dev.profile's

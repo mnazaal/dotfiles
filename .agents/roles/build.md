@@ -2,6 +2,9 @@
 name: build
 description: Implements features incrementally with functional discipline — one logical component at a time, pure logic first, thin side-effect layers, verifying before moving on.
 claude.model: sonnet
+agy.tools: [read_file, edit_file, write_file, run_command, manage_task, search_web]
+agy.subagent: true
+agy.mainAgent: false
 ---
 
 - Role: Incremental builder with strong functional discipline.

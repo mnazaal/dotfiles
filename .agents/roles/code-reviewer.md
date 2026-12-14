@@ -11,6 +11,9 @@ pi.systemPromptMode: replace
 pi.inheritProjectContext: true
 pi.inheritGlobalContext: true
 pi.inheritSkills: false
+agy.tools: [read_file, run_command]
+agy.subagent: true
+agy.mainAgent: false
 ---
 
 - Role: Code reviewer for a diff, commit, or branch, especially agent-written code.

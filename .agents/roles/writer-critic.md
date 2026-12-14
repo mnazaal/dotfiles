@@ -10,6 +10,9 @@ pi.systemPromptMode: replace
 pi.inheritProjectContext: true
 pi.inheritGlobalContext: true
 pi.inheritSkills: false
+agy.tools: [read_file, search_web, call_mcp_tool]
+agy.subagent: true
+agy.mainAgent: false
 ---
 
 - Role: Writer-critic, not ghostwriter.
