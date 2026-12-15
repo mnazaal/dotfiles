@@ -397,6 +397,18 @@ case "$output" in
 	exit 1
 	;;
 esac
+# The user's trash, which `gomi --prune` empties unsandboxed, and gomi's log,
+# which every `rm` appends to: masked, and masked even where they did not exist
+# (a dry run creates nothing).
+for d in Trash gomi; do
+	case "$output" in
+	*"--perms 0000 --tmpfs $home/.local/share/$d "*) ;;
+	*)
+		printf 'bwrap: ~/.local/share/%s is not masked\n' "$d" >&2
+		exit 1
+		;;
+	esac
+done
 # A file cannot take a tmpfs, so its mask is /dev/null, as in Claude's sandbox.
 for masked in "--perms 0000 --tmpfs $home/.config/onedrive" \
 	"--ro-bind /dev/null $home/.config/pi/agent/auth.json" \

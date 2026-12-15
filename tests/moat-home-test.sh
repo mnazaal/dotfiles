@@ -49,7 +49,13 @@ ln -s ../../../dotfiles/.config/pi/agent/mcp.json "$fake/.config/pi/agent/mcp.js
 env -u WRKDIR make --no-print-directory -C "$dotfiles" link HOME="$home" >/dev/null
 [ ! -e "$fake/.claude" ] || fail "link without WRKDIR built a fake home"
 
-out=$(make --no-print-directory -C "$dotfiles" link HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" 2>&1)
+# A stand-in gomi on PATH; it must never run during link.
+fakebin="$tmp/fakebin"
+mkdir -p "$fakebin"
+printf '#!/bin/sh\necho ran >>"%s"\n' "$tmp/gomi.log" >"$fakebin/gomi"
+chmod +x "$fakebin/gomi"
+
+out=$(PATH="$fakebin:$PATH" make --no-print-directory -C "$dotfiles" link HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" 2>&1)
 case "$out" in *"$fake/.agents/AGENTS.md exists and is not a link"*) ;; *) fail "no warning for the real file in the fake home" ;; esac
 [ "$(cat "$fake/.agents/AGENTS.md")" = mine ] || fail "overwrote a real file in the fake home"
 
@@ -121,6 +127,64 @@ PY
 [ "$(readlink "$fake/.claude/rules/triton-rules.md")" = "$site/triton-rules.md" ] || fail "site rules not linked"
 
 [ -d "$fake/dotfiles" ] && [ ! -L "$fake/dotfiles" ] || fail "no mount point for the dotfiles bind"
+
+# gomi is copied in, not linked (the real home is not mounted in moat), and
+# never run: emptying the agents' trash from the host would follow any link an
+# agent planted in it.
+[ -f "$fake/.local/bin/gomi" ] && [ ! -L "$fake/.local/bin/gomi" ] || fail "gomi not copied into the fake home"
+cmp -s "$fakebin/gomi" "$fake/.local/bin/gomi" || fail "fake home's gomi differs from the host's"
+[ "$(stat -c %a "$fake/.local/bin/gomi")" = 755 ] || fail "fake home's gomi is not 755"
+[ ! -e "$tmp/gomi.log" ] || fail "link ran gomi"
+# The rm=gomi alias reaches Claude Code in moat through the fake home's
+# .zshrc, once however often link runs. The real home's ~/.zshrc is not
+# touched: on the host agents get no alias.
+line=$(sed -n "s/^ZSHRC_TRASH_LINE = '\(.*\)'$/\1/p" "$dotfiles/.agents/deploy-moat-home.py")
+[ -n "$line" ] || fail "fixture: no ZSHRC_TRASH_LINE in deploy-moat-home.py"
+[ ! -e "$home/.zshrc" ] || fail "link wrote the real home's ~/.zshrc"
+# The agents may leave the fake .zshrc's last line without a newline; ours
+# must not be glued onto it.
+printf 'export SEEDED=1' >"$fake/.zshrc"
+for _ in 1 2; do
+	PATH="$fakebin:$PATH" make --no-print-directory -C "$dotfiles" link HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" >/dev/null 2>&1
+done
+[ "$(grep -cxF "$line" "$fake/.zshrc")" = 1 ] || fail "fake .zshrc does not carry the rm-trash line exactly once"
+grep -qxF 'export SEEDED=1' "$fake/.zshrc" || fail "fake .zshrc: the line before ours was changed"
+# rm-trash.zsh aliases rm for the user, and for an agent only in the container,
+# in zsh and in bash. .bashrc sources it for Claude's bash snapshot.
+# Input from /dev/null: bash -c reads ~/.bashrc when its input is a socket.
+alias_in() { # SHELL FILE ENV... -> the alias, or nothing
+	local sh=$1 file=$2
+	shift 2
+	env -i HOME="$home" PATH="$fakebin:/usr/bin:/bin" "$@" "$sh" -c "source $file; alias rm" </dev/null 2>/dev/null || true
+}
+rmt="$home/.config/zsh/rm-trash.zsh"
+for sh in zsh bash; do
+	case "$(alias_in "$sh" "$rmt")" in *gomi*) ;; *) fail "$sh: no alias for the user" ;; esac
+	case "$(alias_in "$sh" "$rmt" AGENT_BRANCH_PREFIX=claude)" in *gomi*) fail "$sh: alias for an agent on the host" ;; esac
+	case "$(alias_in "$sh" "$rmt" AGENT_BRANCH_PREFIX=claude APPTAINER_CONTAINER=/x)" in *gomi*) ;; *) fail "$sh: no alias for an agent in the container" ;; esac
+done
+case "$(alias_in bash "$home/.bashrc" AGENT_BRANCH_PREFIX=claude APPTAINER_CONTAINER=/x)" in *gomi*) ;; *) fail "bash: ~/.bashrc does not alias rm in the container" ;; esac
+# pi puts shellCommandPrefix on its own line before every command.
+prefix=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["shellCommandPrefix"])' "$dotfiles/.config/pi/agent/settings.json")
+pi_alias() { # ENV... -> the alias a pi command sees, or nothing
+	env -i HOME="$home" PATH="$fakebin:/usr/bin:/bin" "$@" bash -c "$prefix"$'\n''alias rm' </dev/null 2>/dev/null || true
+}
+case "$(pi_alias APPTAINER_CONTAINER=/x)" in *gomi*) ;; *) fail "pi: no alias in the container" ;; esac
+case "$(pi_alias)" in *gomi*) fail "pi: alias on the host" ;; esac
+# A non-UTF-8 byte in the fake .zshrc must not stop link.
+printf 'x\377\n' >"$fake/.zshrc"
+PATH="$fakebin:$PATH" make --no-print-directory -C "$dotfiles" link HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" >/dev/null 2>&1 ||
+	fail "link failed on a non-UTF-8 fake .zshrc"
+grep -qxF "$line" "$fake/.zshrc" || fail "fake .zshrc lost the rm-trash line after a non-UTF-8 byte"
+# Nor may a fake .zshrc the agents made unreadable; the site skills still link.
+chmod 000 "$fake/.zshrc"
+out=$(PATH="$fakebin:$PATH" make --no-print-directory -C "$dotfiles" link HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" 2>&1) ||
+	fail "link failed on an unreadable fake .zshrc: $out"
+case "$out" in *"rm-trash setup skipped"*) ;; *) fail "no warning for an unreadable fake .zshrc" ;; esac
+chmod 600 "$fake/.zshrc"
+# Without gomi on PATH there is nothing to copy, and link says rm deletes for real.
+out=$(PATH=/usr/bin:/bin make --no-print-directory -C "$dotfiles" moat-home HOME="$home" WRKDIR="$wrk" MOAT_SITE_SKILLS="$site" 2>&1)
+case "$out" in *"gomi is not on PATH"*) ;; *) fail "no warning when gomi is missing" ;; esac
 
 # Copying a site skill into the dotfiles replaces the site link, and nothing is
 # written into the site's directory through it.

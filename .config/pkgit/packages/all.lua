@@ -115,6 +115,20 @@ local repos = {
       },
     }),
   },
+  -- `rm` is an alias for gomi, which moves files to the XDG trash instead of
+  -- deleting them (.config/zsh/rm-trash.zsh). Pinned to a release; a static Go
+  -- build, so the same binary also serves the moat container on the cluster.
+  gomi = {
+    url = "https://github.com/babarot/gomi.git",
+    targets = lib.target({
+      build = function()
+        local code = lib.checkout_pin("v1.14.1")
+        if code ~= 0 then return code end
+        return lib.sh("CGO_ENABLED=0 go build -trimpath -o gomi .")
+      end,
+      install = function() return lib.sh("install -Dm755 gomi " .. lib.q(prefix .. "/bin/gomi")) end,
+    }),
+  },
   grim = { url = "https://gitlab.freedesktop.org/emersion/grim.git", targets = meson },
   ["isync-isync"] = { url = "https://git.code.sf.net/p/isync/isync", targets = lib.autotools({ autogen = true }) },
   keyd = { url = "https://github.com/rvaiya/keyd", targets = lib.make_prefix() },

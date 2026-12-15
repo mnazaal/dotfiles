@@ -16,8 +16,8 @@
  */
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { createGuardrails, toolEventFromInput } from "../.agents/guardrails/core.ts";
 
 const cwd = "/tmp/project";
@@ -78,7 +78,7 @@ const loadedSkills = new Set<string>(
   (gates.gates ?? []).flatMap((g: { skills?: string[] }) => g.skills ?? []),
 );
 
-const railsFor = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: false })]));
+const railsFor = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: false, trashRm: false })]));
 const decideAs = (agent: string, command: string) =>
   railsFor.get(agent)!.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision;
 
@@ -597,7 +597,7 @@ const TABLE: Row[] = [
 // The overlay is selected by GuardOptions.inContainer, pinned here in both
 // directions so the table reads the same whether or not the suite itself runs
 // inside apptainer.
-const containerRails = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: true })]));
+const containerRails = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: true, trashRm: false })]));
 const CONTAINER_TABLE: Row[] = [
   { command: "sbatch job.sh", expected: "ask", note: "a job runs outside the container" },
   { command: "srun --time=00:10:00 --mem=2G pytest", expected: "ask" },
@@ -695,6 +695,150 @@ for (const { command, expected, note } of CONTAINER_TABLE) {
   });
 }
 
+// With gomi installed, a bare `rm` of files typed in a one-line command is the
+// shells' rm=gomi alias and moves them to the trash, so it goes unasked inside
+// the container (plain deletes were allow on the workstation already). Every
+// form the alias does not reach, every recursive rm and every command the rule
+// does not trust keeps its tier.
+type TrashRow = { command: string; container: Expected; workstation: Expected; note?: string };
+const TRASH_TABLE: TrashRow[] = [
+  { command: "rm notes.txt", container: "allow", workstation: "allow", note: "the alias: into the trash" },
+  { command: "rm -f a.log b.log", container: "allow", workstation: "allow" },
+  { command: "rm -- -x.txt", container: "allow", workstation: "allow" },
+  { command: "A=1 rm notes.txt", container: "ask", workstation: "allow", note: "nothing may come before rm: an assignment can pick another trash" },
+  { command: "XDG_DATA_HOME=/tmp/x rm notes.txt", container: "ask", workstation: "allow", note: "a throwaway trash" },
+  { command: "HOME=/tmp/x; rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "rm --config=/tmp/x.yaml notes.txt", container: "ask", workstation: "allow", note: "a gomi option rm lacks" },
+  { command: "rm -b", container: "ask", workstation: "allow", note: "gomi's restore" },
+  { command: "rm --recursive build", container: "ask", workstation: "allow" },
+  { command: "rm --prune=0d -f", container: "ask", workstation: "ask", note: "the alias makes this gomi's prune" },
+  { command: "rm -f {--prune=0d,x}", container: "ask", workstation: "ask", note: "brace expansion yields --prune" },
+  { command: "rm -f \\--prune=0d", container: "ask", workstation: "ask" },
+  { command: "V=--prune=0d; rm -f $V", container: "ask", workstation: "allow", note: "a variable is not plain (the workstation allows deletes)" },
+  { command: "rm *", container: "ask", workstation: "allow", note: "a leading glob can match a file named --prune=0d" },
+  { command: "rm ./*.log", container: "ask", workstation: "allow", note: "a glob can match a directory" },
+  { command: "rm ./*", container: "ask", workstation: "allow" },
+  { command: "rm build>log", container: "ask", workstation: "allow", note: "the redirect touches a directory name" },
+  { command: "ls && (true && rm build)", container: "ask", workstation: "allow", note: "so does the parenthesis" },
+  { command: 'rm "a b.txt"', container: "allow", workstation: "allow", note: "a quoted space is a plain name" },
+  { command: "rm prune.log", container: "allow", workstation: "allow", note: "a file named prune is not --prune" },
+  { command: "gomi --prune=0d -f -- --dry-run", container: "ask", workstation: "ask", note: "after --, --dry-run is an operand" },
+  { command: "rm ..", container: "ask", workstation: "allow", note: "gomi trashes a directory without -r" },
+  { command: "rm build", container: "ask", workstation: "allow", note: "a directory operand" },
+  { command: "rm ~/notes.txt", container: "ask", workstation: "allow", note: "the shell expands ~" },
+  { command: "rm (*|zz)", container: "ask", workstation: "allow", note: "zsh alternation is a glob" },
+  { command: "rm ^keep", container: "ask", workstation: "allow", note: "extendedglob negation" },
+  { command: "rm notes.txt(N)", container: "ask", workstation: "allow", note: "a glob qualifier, which can run code" },
+  { command: "cd - && rm notes.txt", container: "ask", workstation: "allow", note: "the guard cannot follow cd -" },
+  { command: "pushd build; rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd -- - && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd -P - && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd ~- && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd -1 && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd +1 && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd ./build && rm notes.txt", container: "allow", workstation: "allow", note: "a plain cd is followed" },
+  { command: "cd build && true && rm notes.txt", container: "allow", workstation: "allow" },
+  { command: "true; rm notes.txt", container: "allow", workstation: "allow", note: "no cd, so ; is fine" },
+  // `build` is a directory in the cwd, so each of these would trash a tree.
+  { command: "(cd src && make); rm build", container: "ask", workstation: "allow", note: "the cd ends with its subshell" },
+  { command: "cd nodir; rm build", container: "ask", workstation: "allow", note: "the cd fails, rm still runs" },
+  { command: "cd nodir && make; rm build", container: "ask", workstation: "allow" },
+  { command: "cd src & rm build", container: "ask", workstation: "allow" },
+  { command: "cd nodir && make || rm build", container: "ask", workstation: "allow", note: "|| runs rm after a failed cd" },
+  { command: "chdir src && rm build", container: "ask", workstation: "allow" },
+  { command: "cd build && true 2>&1 && rm notes.txt", container: "allow", workstation: "allow", note: "2>&1 joins nothing" },
+  { command: "cd src && make & rm build", container: "ask", workstation: "allow", note: "& puts the cd in a subshell" },
+  { command: "cd src | true; rm build", container: "ask", workstation: "allow" },
+  { command: "false && cd src; rm build", container: "ask", workstation: "allow" },
+  { command: "CDPATH=a cd src && rm build", container: "ask", workstation: "allow" },
+  { command: "\\cd - && rm build", container: "ask", workstation: "allow" },
+  { command: "'cd' - && rm build", container: "ask", workstation: "allow" },
+  { command: "cd $D && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd build && rm notes.txt", container: "allow", workstation: "allow", note: "each segment is typed" },
+  { command: "rm -r build", container: "ask", workstation: "allow", note: "a tree is copied across sandbox mounts" },
+  { command: "rm -rf build", container: "ask", workstation: "ask", note: "recursive keeps its tier" },
+  { command: "\\rm notes.txt", container: "ask", workstation: "allow", note: "a backslash skips the alias" },
+  { command: "/bin/rm notes.txt", container: "ask", workstation: "allow", note: "a path skips the alias" },
+  { command: "'rm' notes.txt", container: "ask", workstation: "allow", note: "quotes skip the alias" },
+  { command: "command rm notes.txt", container: "ask", workstation: "allow", note: "a wrapper runs the binary" },
+  { command: "env rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "find . -name '*.o' | xargs rm", container: "ask", workstation: "allow", note: "xargs runs the binary" },
+  { command: "bash -c 'rm notes.txt'", container: "ask", workstation: "allow", note: "a new shell has no alias" },
+  { command: "echo $(rm notes.txt)", container: "ask", workstation: "allow", note: "a substitution is judged as nested" },
+  { command: "srun rm notes.txt", container: "ask", workstation: "allow", note: "a Slurm job runs the binary on a compute node" },
+  { command: "bash <<'EOF'\nrm notes.txt\nEOF", container: "ask", workstation: "allow", note: "a heredoc body is not typed" },
+  { command: "find . -name x -exec \\\n  rm {} +", container: "ask", workstation: { claude: "allow", default: "ask" }, note: "a continuation line is not typed (pi's find_policy asks on the workstation)" },
+  { command: "rm a.txt\nrm b.txt", container: "ask", workstation: "allow", note: "the rule trusts one-line commands only" },
+  { command: "unalias rm; rm notes.txt", container: "ask", workstation: "allow", note: "the alias switched off" },
+  { command: "shopt -u expand_aliases; rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "gomi() { /bin/rm \"$@\"; }; rm notes.txt", container: "ask", workstation: "allow", note: "a function redefines gomi" },
+  { command: "function gomi { /bin/rm \"$@\"; }; rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "hash gomi=/bin/rm; rm notes.txt", container: "ask", workstation: "allow", note: "hash repoints gomi" },
+  { command: "PATH=/tmp/x rm notes.txt", container: "ask", workstation: "allow", note: "a PATH change can pick another gomi" },
+  { command: "setopt noaliases; rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "unlink notes.txt", container: "ask", workstation: "allow", note: "not rm" },
+  { command: "gomi --prune=0d -f", container: "ask", workstation: "ask", note: "empties the trash for good" },
+  { command: "rm notes.txt && gomi --prune=14d -f", container: "ask", workstation: "ask" },
+  { command: "gomi --prune=14d --dry-run", container: "allow", workstation: "allow", note: "a dry run removes nothing" },
+  { command: "rm -rf ~", container: "deny", workstation: "deny", note: "the top-level rule is unchanged" },
+  { command: "rm -rf .", container: "deny", workstation: "deny" },
+];
+test("no agent writes the files that steer gomi --prune", () => {
+  for (const [agent, rails] of trashRails(false)) {
+    for (const path of ["~/.gomi/history.json", "~/.config/gomi/config.yaml"]) {
+      const file = path.replace("~", homedir());
+      const got = rails.evaluate({ tool: "write", paths: [file], cwd, operation: "write" }, loadedSkills).decision;
+      expect(`${agent} ${path}: ${got}`).toBe(`${agent} ${path}: deny`);
+    }
+  }
+});
+test("trashRm defaults to: in the container, with gomi on PATH", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gomi-path-"));
+  writeFileSync(join(dir, "gomi"), "");
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = `${dir}:${saved}`;
+    const withGomi = createGuardrails("claude", { inContainer: true });
+    const onHost = createGuardrails("claude", { inContainer: false });
+    process.env.PATH = "/nonexistent";
+    const withoutGomi = createGuardrails("claude", { inContainer: true });
+    const call = { tool: "bash", command: "rm notes.txt", cwd } as const;
+    expect(withGomi.evaluate(call, loadedSkills).decision).toBe("allow");
+    expect(withGomi.evaluate(call, loadedSkills).reason ?? "").toContain("trash");
+    expect(withoutGomi.evaluate(call, loadedSkills).decision).toBe("ask");
+    // On the host agents have no alias, so rm is a real delete even with gomi.
+    const host = onHost.evaluate(call, loadedSkills);
+    expect(host.reason ?? "").not.toContain("trash");
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+// The trash rows stat their operands, so they run in a real directory that
+// has a `build/` subdirectory and a `notes.txt` file. Beside the scratch root,
+// not under it: deletes below $TMPDIR are scratch and always allowed.
+const trashCwd = mkdtempSync(join(dirname(scratchRoot), "trash-cwd-"));
+afterAll(() => rmSync(trashCwd, { recursive: true, force: true }));
+mkdirSync(join(trashCwd, "build"));
+writeFileSync(join(trashCwd, "notes.txt"), "");
+const trashRails = (inContainer: boolean) => new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer, trashRm: true })]));
+for (const [where, rails] of [["container", trashRails(true)], ["workstation", trashRails(false)]] as const) {
+  for (const row of TRASH_TABLE) {
+    const want = row[where];
+    test(`${where} with gomi ${label(want)}: ${row.command}${row.note ? ` (${row.note})` : ""}`, () => {
+      for (const agent of AGENTS) {
+        const got = rails.get(agent)!.evaluate({ tool: "bash", command: row.command, cwd: trashCwd }, loadedSkills).decision;
+        expect(`${agent}: ${got}`).toBe(`${agent}: ${expectedFor(want, agent)}`);
+      }
+    });
+  }
+}
+test("without gomi a bare rm keeps its tier", () => {
+  for (const agent of AGENTS) {
+    expect(containerRails.get(agent)!.evaluate({ tool: "bash", command: "rm notes.txt", cwd }, loadedSkills).decision).toBe("ask");
+    expect(railsFor.get(agent)!.evaluate({ tool: "bash", command: "rm -rf build", cwd }, loadedSkills).decision).toBe("ask");
+  }
+});
+
 // The machinery-in-bash rule is relaxed only when the caller says the kernel
 // already pins those paths (the Claude adapter derives this from the native
 // sandbox block). Credentials are never relaxed.
@@ -703,7 +847,7 @@ for (const { command, expected, note } of CONTAINER_TABLE) {
 // test` or `bun test` never tripped it -- 60% gate compliance, and not one
 // firing across a day of running exactly those commands.
 test("test-command capability: runner subcommands count as a test run", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   for (const command of ["pytest -q", "make test", "bun test ./tests/x.ts", "cargo test", "go test ./...", "make test-unit"]) {
     const r = rails.evaluate({ tool: "bash", command, cwd }, new Set());
     expect(`${command}: ${r.decision}`).toBe(`${command}: deny`);
@@ -723,7 +867,7 @@ test("test-command capability: runner subcommands count as a test run", () => {
 // auto-approves `ask`, which meant one `rm -rf` anywhere in a call silently
 // disabled every bash gate in it. Strictest wins now.
 test("skill gates survive an ask-tier danger in the same call", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const gated = "git worktree add --detach /tmp/x HEAD";
   const askTier = `rm -rf ${scratch}/keep build`;
   expect(rails.evaluate({ tool: "bash", command: gated, cwd }, new Set()).decision).toBe("deny");
@@ -743,7 +887,7 @@ test("skill gates survive an ask-tier danger in the same call", () => {
 // Seven friction-log sightings: a read-only `git worktree list` was refused as
 // "creating or removing a git worktree". Only the verbs that change worktrees gate.
 test("dev-worktree gate: changing a worktree, not listing one", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   for (const command of ["git worktree list", "git worktree list --porcelain", "git status && git worktree list"]) {
     expect(`${command}: ${rails.evaluate({ tool: "bash", command, cwd }, new Set()).decision}`).toBe(`${command}: allow`);
   }
@@ -760,7 +904,7 @@ test("dev-worktree gate: changing a worktree, not listing one", () => {
 // commit is caught by the skill's own routing, not here. `git merge-base` must
 // stay ungated: it is the dry-run check dev-git prescribes before a merge.
 test("code-review gate: integration and PR moments, not everyday git", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   for (const command of ["git merge --ff-only main", "git merge main", "gh pr create --fill"]) {
     const r = rails.evaluate({ tool: "bash", command, cwd }, new Set());
     expect(`${command}: ${(r.skills ?? []).includes("code-review")}`).toBe(`${command}: true`);
@@ -778,7 +922,7 @@ test("code-review gate: integration and PR moments, not everyday git", () => {
 // and fired on `git merge --abort`, which integrates nothing. The PR verb is now
 // matched as the word after `pr`, and abort/continue/quit forms are exempt.
 // Each list is compared whole, so a red run names every case it misses.
-const reviewRails = createGuardrails("claude", { inContainer: false });
+const reviewRails = createGuardrails("claude", { inContainer: false, trashRm: false });
 const reviewGated = (command: string) =>
   (reviewRails.evaluate({ tool: "bash", command, cwd }, new Set()).skills ?? []).includes("code-review");
 test("code-review gate: fires on every integrating verb", () => {
@@ -800,11 +944,11 @@ test("code-review gate: quiet on commands that merely mention one", () => {
 
 const machineryCommand = "cat ~/.config/git/hooks/pre-commit";
 test("machinery in bash: denied outside a sandbox", () => {
-  const rails = createGuardrails("claude", { inSandbox: false });
+  const rails = createGuardrails("claude", { inSandbox: false, trashRm: false });
   expect(rails.evaluate({ tool: "bash", command: machineryCommand, cwd }, loadedSkills).decision).toBe("deny");
 });
 test("machinery in bash: allowed inside a sandbox that pins it", () => {
-  const rails = createGuardrails("claude", { inSandbox: true });
+  const rails = createGuardrails("claude", { inSandbox: true, trashRm: false });
   expect(rails.evaluate({ tool: "bash", command: machineryCommand, cwd }, loadedSkills).decision).toBe("allow");
   expect(rails.evaluate({ tool: "bash", command: "cat ~/.ssh/config", cwd }, loadedSkills).decision).toBe("deny");
 });
@@ -823,7 +967,7 @@ const ENV_DENIED = [".env", ".env.local", ".env.production", ".env.staging"];
 const ENV_ALLOWED = ["env.local", ".environment", ".env-sample"];
 test("env files: denied for the typed tools, and only where they should be", () => {
   for (const agent of AGENTS) {
-    const rails = createGuardrails(agent);
+    const rails = createGuardrails(agent, { trashRm: false });
     for (const name of ENV_DENIED) {
       for (const operation of ["read", "write", "unknown"] as const) {
         const r = rails.evaluate({ tool: "Read", paths: [`${cwd}/${name}`], cwd, operation }, loadedSkills);
@@ -838,7 +982,7 @@ test("env files: denied for the typed tools, and only where they should be", () 
 });
 
 test("typed writes cover the deployed crontab, unit directory and settings copy", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const home = process.env.HOME;
   for (const path of [
     `${home}/dotfiles/.local/cron`,
@@ -852,14 +996,14 @@ test("typed writes cover the deployed crontab, unit directory and settings copy"
 });
 
 test("Pi's machinery is protected under its ~/.pi spelling from host Bash", () => {
-  const rails = createGuardrails("pi", { inSandbox: false });
+  const rails = createGuardrails("pi", { inSandbox: false, trashRm: false });
   for (const command of ["sed -i s/a/b/ ~/.pi/agent/settings.json", "rm ~/.pi/agent/extensions/guardrails.ts"]) {
     expect(`${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`).toBe(`${command}: deny`);
   }
 });
 
 test("shell history is protected where zsh writes it", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const path = `${process.env.HOME}/.local/state/zsh/history`;
   const r = rails.evaluate({ tool: "Read", paths: [path], cwd, operation: "read" }, loadedSkills);
   expect(r.decision).toBe("deny");
@@ -874,7 +1018,7 @@ test.skipIf(!existsSync(guardedDir))("a symlink does not walk around path rules"
   const linkedCwd = join(fixture, "linked-pi-agent");
   symlinkSync(guardedDir, linkedCwd);
   for (const agent of AGENTS) {
-    const rails = createGuardrails(agent);
+    const rails = createGuardrails(agent, { trashRm: false });
     const ask = (tool: string, path: string, operation: "read" | "write") =>
       rails.evaluate({ tool, paths: [path], cwd, operation }, loadedSkills).decision;
     expect(ask("Read", `${link}/agent/auth.json`, "read")).toBe("deny");
@@ -893,20 +1037,20 @@ test.skipIf(!existsSync(guardedDir))("a symlink does not walk around path rules"
 test("a linked working directory does not make every word a link", () => {
   const linkedCwd = join(fixture, "linked-cwd");
   symlinkSync(join(fixture, "plain"), linkedCwd);
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const command = "find . -not -path '*/.env/*'";
   expect(rails.evaluate({ tool: "bash", command, cwd: linkedCwd }, loadedSkills).decision).toBe("allow");
 });
 test("a link into machinery stays runnable from Bash", () => {
   const python = join(fixture, "venv-python");
   symlinkSync(`${process.env.HOME}/.local/share/uv/python/x/bin/python3`, python);
-  const rails = createGuardrails("claude", { inSandbox: false });
+  const rails = createGuardrails("claude", { inSandbox: false, trashRm: false });
   expect(rails.evaluate({ tool: "bash", command: `${python} run.py`, cwd }, loadedSkills).decision).toBe("allow");
   expect(rails.evaluate({ tool: "Write", paths: [`${fixture}/venv-python`], cwd, operation: "write" }, loadedSkills).decision).toBe("deny");
 });
 
 test("option forms do not hide a rule", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const decide = (command: string) => `${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`;
   for (const command of [
     "git commit -n -m x", "git commit -nm x", "git commit -anm x", "git commit --no-ver -m x", "git am -n",
@@ -936,7 +1080,7 @@ test("option forms do not hide a rule", () => {
 // The price is a known hole, older than this test: `echo hi # don't<newline>sudo id`
 // is allowed, because the apostrophe opens a quote that hides the second line.
 test("a # never hides a real command from the scanner", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   for (const command of [
     "n=\"$(grep -c \" #\" f.txt)\"; git push --force origin main",
     "cat <<EOF\n# $(sudo id)\nEOF",
@@ -948,14 +1092,14 @@ test("a # never hides a real command from the scanner", () => {
 });
 
 test("find's file-writing primaries all count as writes", () => {
-  const rails = createGuardrails("pi", { inContainer: false });
+  const rails = createGuardrails("pi", { inContainer: false, trashRm: false });
   for (const primary of ["-fprintf /tmp/x %p", "-fprint /tmp/x", "-fprint0 /tmp/x", "-fls /tmp/x"]) {
     expect(rails.evaluate({ tool: "bash", command: `find . ${primary}`, cwd }, loadedSkills).decision).toBe("ask");
   }
 });
 
 test("every Asta tool and fetch form reaches the research-protocol gate", () => {
-  const rails = createGuardrails("pi", { inContainer: false });
+  const rails = createGuardrails("pi", { inContainer: false, trashRm: false });
   const decide = (tool: string, input: Record<string, unknown>) => rails.evaluate(toolEventFromInput(tool, input, cwd), new Set()).decision;
   expect(decide("mcp__asta-mcp__snippet_search", { query: "x" })).toBe("deny");
   expect(decide("fetch_content", { urls: ["https://arxiv.org/abs/1"] })).toBe("deny");
@@ -1013,7 +1157,7 @@ const TEX_REFUSED = [
 ];
 test("protected globs: Bash reads pass and everything else is refused", () => {
   for (const agent of AGENTS) {
-    const rails = createGuardrails(agent);
+    const rails = createGuardrails(agent, { trashRm: false });
     const decide = (command: string) => `${agent} ${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`;
     for (const command of TEX_READS) expect(decide(command)).toBe(`${agent} ${command}: allow`);
     for (const command of TEX_REFUSED) expect(decide(command)).toBe(`${agent} ${command}: deny`);
@@ -1021,7 +1165,7 @@ test("protected globs: Bash reads pass and everything else is refused", () => {
 });
 test("protected globs: typed tools read and do not write", () => {
   for (const agent of AGENTS) {
-    const rails = createGuardrails(agent);
+    const rails = createGuardrails(agent, { trashRm: false });
     const path = `${cwd}/main.tex`;
     expect(rails.evaluate({ tool: "Read", paths: [path], cwd, operation: "read" }, loadedSkills).decision).toBe("allow");
     expect(rails.evaluate({ tool: "Edit", paths: [path], cwd, operation: "write" }, loadedSkills).decision).toBe("deny");
@@ -1029,12 +1173,12 @@ test("protected globs: typed tools read and do not write", () => {
   }
 });
 test("protected globs: a path on a tool that also carries a command is still judged", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const event = toolEventFromInput("mcp__x__write_file", { command: "x", path: "main.tex" }, cwd);
   expect(rails.evaluate(event, loadedSkills).decision).toBe("deny");
 });
 test("protected globs: a large command stays cheap to scan", () => {
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const json = JSON.stringify(Array.from({ length: 2000 }, (_, id) => ({ id, kind: "x" })));
   const started = performance.now();
   rails.evaluate({ tool: "bash", command: `echo '${json}'`, cwd }, loadedSkills);
@@ -1045,7 +1189,7 @@ test("protected globs: a link to a protected file counts as naming it", () => {
   const link = join(fixture, "link.txt");
   writeFileSync(real, "x");
   symlinkSync(real, link);
-  const rails = createGuardrails("claude", { inContainer: false });
+  const rails = createGuardrails("claude", { inContainer: false, trashRm: false });
   const decide = (command: string) => `${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`;
   expect(decide(`echo z >> ${link}`)).toBe(`echo z >> ${link}: deny`);
   expect(decide(`sed -i --follow-symlinks s/o/z/ ${link}`)).toBe(`sed -i --follow-symlinks s/o/z/ ${link}: deny`);

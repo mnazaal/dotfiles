@@ -70,6 +70,16 @@ RO_LAST+=(
 # The parent cache is writable inside the agent sandbox; prepare this private
 # mountpoint even on a fresh account, then mask it before the command starts.
 MASK_PREPARE+=("$H/.cache/git/credential")
+# The user's trash (`rm` is gomi in their shell, .config/zsh/rm-trash.zsh).
+# `gomi --prune`, which the user runs with their own authority, deletes through
+# a link planted in it, so no agent may write it, swap it for a link, or read
+# what the user deleted. Prepared so that it exists, and is masked, even on a
+# fresh home.
+MASK_PREPARE+=("$H/.local/share/Trash")
+# gomi's log, for the same reason: every `rm` of the user's appends the trashed
+# file's name to debug.log, through a link if one is there. An agent that linked
+# it to a shell startup file could have a file name run as code.
+MASK_PREPARE+=("$H/.local/share/gomi")
 
 # Host secrets that a broad read-write bind would otherwise hand over. .zshenv
 # relocates the GnuPG keyring and the password store under $H/.local/share, and

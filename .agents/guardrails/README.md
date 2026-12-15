@@ -127,7 +127,22 @@ Learned from other people's configurations as much as from this one.
   permission changes, package installs and downloads. Triton forbids agents
   running with no human approval at all, and a Slurm job runs outside the
   container under the user's account. The payload of `srun`/`sbatch --wrap` is
-  judged as if typed bare, so `srun rm -rf ~` is denied. Claude on the cluster
+  judged as if typed bare, so `srun rm -rf ~` is denied. Inside the moat container a bare `rm`
+  of files typed in a one-line command, where gomi is installed, is an alias
+  for gomi (`.config/zsh/rm-trash.zsh`, pi's `shellCommandPrefix`), which moves
+  them to the agents' trash in the fake home, so it is `file-delete-trashed`
+  and allowed. `rm -r`, a directory operand, `\rm`, `/bin/rm`, `xargs rm`,
+  `bash -c 'rm …'`, heredocs, multi-line commands, words the shell rewrites
+  (`$V`, `{a,b}`, a glob), `find -delete` and `git clean` delete for
+  real and keep their tier, as does any command that defines a function, uses
+  `cd` in any way but an opening `cd <plain path> &&`, uses
+  `hash`, sets `PATH`, `HOME` or `XDG_*`, or changes aliases or shell options;
+  `gomi --prune` and `rm --prune` ask. The guard refuses commands that name the
+  trash, so restoring (`gomi -b`) is yours to do. On the host agents get no
+  alias, and no agent may write what steers a prune you run there: their
+  sandbox hides your trash (`MASK_PREPARE` in `machinery-ro.profile`), and
+  `~/.gomi` and `~/.config/gomi`, whose history and config can name any path
+  for deletion, are machinery paths. Claude on the cluster
   runs in `acceptEdits` with every tool allowed (written by `make moat-home`):
   `bypassPermissions` would skip the prompt a hook's `ask` requests.
 

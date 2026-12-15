@@ -90,6 +90,7 @@ if command -v eza >/dev/null 2>&1; then
     alias lt='eza --tree --icons'
     compdef eza=ls
 fi
+[[ -r "$ZDOTDIR/rm-trash.zsh" ]] && source "$ZDOTDIR/rm-trash.zsh"
 
 
 # Pi shell helpers
