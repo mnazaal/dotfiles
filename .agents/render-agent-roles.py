@@ -9,6 +9,8 @@ key, so pi gets no `build` agent). The output directories are gitignored and
 rebuilt whole on every run, so a rendered file cannot drift from its source.
 `make link` runs this before stow deploys the output.
 """
+from __future__ import annotations  # `str | None` on Python 3.9 hosts (Triton)
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
