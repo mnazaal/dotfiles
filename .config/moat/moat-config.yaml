@@ -1,0 +1,44 @@
+# moat configuration for running coding agents on the Triton cluster.
+# Stowed to ~/.config/moat/moat-config.yaml, where moat looks by default.
+# Load the bare tool with `module load moat`: `module load moat-agents` sets
+# MOAT_CONFIG to the site's file, which then wins over this one.
+#
+# Daily use, from a project directory on code.triton.aalto.fi:
+#   moat run -n dotfiles claude      (or pi, or bash)
+#
+# The environment is the site's slurm_agents (moat-agents 0.4.1) plus
+# ~/dotfiles read-only. `make link` on the cluster runs `make moat-home`, which
+# links the fake home to that mount, writes cluster copies of the Claude and pi
+# settings (no bwrap: moat is the sandbox) and links Triton's shared skills.
+#
+# The image and its cache are the site's. When Triton upgrades the module,
+# copy the new imageurl here: the cache directory is read-only for users, so a
+# tag the site has removed cannot be pulled back into it.
+defaults:
+    runtime: apptainer
+    runtimes:
+        apptainer:
+            cachedir: /appl/manual_installations/software/moat/images
+            imageurl: ghcr.io/aaltorse/moat:v0.4.1-rockylinux9
+            mountcwd: false
+            passenv: true
+            type: apptainer
+envs:
+    dotfiles:
+        command: bash
+        # Kept in step with MOAT_HOME in the Makefile.
+        home: $WRKDIR/moat-home/
+        # Start moat from a project, never from ~/dotfiles: the working
+        # directory is bound read-write after the read-only dotfiles mount.
+        mountcwd: true
+        mounts:
+            # Per user: the site's /tmp/moat is one directory for everyone.
+            - /tmp/moat-$USER:/tmp
+        readonlymounts:
+            - /scratch/shareddata/triton-skills
+            # Slurm from inside the container. Every job runs OUTSIDE it, under
+            # your account, so the guardrails ask before sbatch/srun/scancel.
+            - /run/munge
+            - /etc/passwd
+            - /etc/group
+            - $HOME/dotfiles

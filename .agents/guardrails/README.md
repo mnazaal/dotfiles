@@ -120,6 +120,16 @@ Learned from other people's configurations as much as from this one.
   `-exec`/`-delete` primary is present) / `off`.
 - **`severity`** (per category, optionally per agent) — see Decisions above;
   the categories and their reasons live in `dangerous-commands.json`.
+- **`severity_in_container`** — overrides `severity` when the guard runs inside
+  Apptainer (`APPTAINER_CONTAINER` set), which is how agents run on the Triton
+  cluster under moat (`.config/moat/moat-config.yaml`). It turns five categories
+  that stay `allow` on the workstation to `ask`: Slurm jobs, file deletes,
+  permission changes, package installs and downloads. Triton forbids agents
+  running with no human approval at all, and a Slurm job runs outside the
+  container under the user's account. The payload of `srun`/`sbatch --wrap` is
+  judged as if typed bare, so `srun rm -rf ~` is denied. Claude on the cluster
+  runs in `acceptEdits` with every tool allowed (written by `make moat-home`):
+  `bypassPermissions` would skip the prompt a hook's `ask` requests.
 
 ## Retired harnesses
 

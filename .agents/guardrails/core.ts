@@ -27,7 +27,15 @@ const HOME = homedir();
  * sandbox from the machinery-pinned settings.json. Deliberately not an
  * environment variable: an agent can set one of those.
  */
-export type GuardOptions = { inSandbox?: boolean };
+/**
+ * `inContainer`: the guard runs inside an Apptainer container, which is how
+ * agents run on the cluster under moat. It applies `severity_in_container` from
+ * dangerous-commands.json on top of `severity`. Defaults to whether
+ * APPTAINER_CONTAINER is set. Unlike `inSandbox`, an environment variable is
+ * safe here: the variable only makes the guard ask MORE, and the guard reads
+ * the harness's own environment, which a command the agent runs cannot change.
+ */
+export type GuardOptions = { inSandbox?: boolean; inContainer?: boolean };
 
 export type Decision = { decision: "deny" | "ask" | "allow"; reason?: string };
 export type Operation = "read" | "write" | "bash" | "fetch" | "unknown";
@@ -710,7 +718,130 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
   const GIT_VALUE_OPTS = new Set<string>(dc.git_global_value_opts ?? []);
   const findPolicy: string = (perAgent(dc.find_policy, agent) as string) ?? "exec";
 
-  const SEVERITY: Record<string, unknown> = dc.severity ?? {};
+  const inContainer = opts.inContainer ?? Boolean(process.env.APPTAINER_CONTAINER);
+  const SEVERITY: Record<string, unknown> = {
+    ...(dc.severity ?? {}),
+    ...(inContainer ? dc.severity_in_container ?? {} : {}),
+  };
+  const SLURM_JOB = new Set<string>(dc.slurm_job_commands ?? []);
+  const SCONTROL_JOB = new Set<string>(dc.slurm_job_scontrol_subcmds ?? []);
+  const FILE_DELETE = new Set<string>(dc.file_delete_commands ?? []);
+  const PERMISSION = new Set<string>(dc.permission_commands ?? []);
+  const INSTALLERS: string[][] = (dc.package_installers ?? []).map((p: string) => p.split(" "));
+  const FETCH_SUBCMDS: string[][] = (dc.network_fetch_subcommands ?? []).map((p: string) => p.split(" "));
+  const INSTALL_FLAGS = new Set<string>(dc.package_install_flags ?? []);
+  const SLURM_VALUE_OPTS = new Set<string>(dc.slurm_value_opts ?? []);
+  const ENV_RUNNERS = new Set(["uv", "conda", "mamba", "micromamba", "pixi"]);
+  const ENV_RUNNER_VALUE_OPTS = new Set([
+    "-n", "--name", "-p", "--prefix", "-e", "--environment", "--manifest-path",
+    "--python", "--project", "--directory", "--package", "--env-file", "--index", "--extra-index-url", "--index-url",
+  ]);
+  /**
+   * Does `command args` match an entry such as "pip install" or "uv run --with"?
+   * The entry's first word is the command, with a version suffix dropped
+   * (pip3.11 and python3.11 count as pip3 and python3). Its second word must be
+   * the subcommand: the first positional word, or the one after it when the
+   * first follows a flag and so may be that flag's value (`pip --index-url URL
+   * install`). Any further words must follow in order. Flags count as words only
+   * when package_install_flags keeps them (python's -m, uv's --with).
+   * `uv run CMD` (and conda, mamba, micromamba, pixi run) is judged as CMD, so
+   * `uv run python -m pip install` matches.
+   */
+  function matchesEntry(entries: string[][], command: string, args: string[]): boolean {
+    const cmd = command.replace(/^(pip|python)(3)\.\d+$/, "$1$2");
+    const words: string[] = [];
+    let candidates: number[] = [];
+    let afterFlag = false;
+    for (const raw of args) {
+      // python -mpip is python -m pip
+      const parts = /^-m[^-=]/.test(raw) ? ["-m", raw.slice(2)] : [raw];
+      for (const a of parts) {
+        const flag = a.startsWith("-") ? a.split("=")[0] : undefined;
+        if (flag !== undefined && !INSTALL_FLAGS.has(flag)) { afterFlag = a === flag; continue; }
+        const w = flag ?? a;
+        if (candidates.length === 0) candidates = afterFlag ? [words.length, words.length + 1] : [words.length];
+        words.push(w);
+        afterFlag = false;
+      }
+    }
+    if (ENV_RUNNERS.has(cmd) && words[0] === "run") {
+      const rest = args.slice(args.indexOf("run") + 1);
+      let j = 0;
+      for (; j < rest.length; j++) {
+        if (INSTALL_FLAGS.has(rest[j].split("=")[0])) { j = rest.length; break; }
+        if (ENV_RUNNER_VALUE_OPTS.has(rest[j])) { j++; continue; }
+        if (!rest[j].startsWith("-")) break;
+      }
+      if (j < rest.length && matchesEntry(entries, basename(rest[j]), rest.slice(j + 1))) return true;
+    }
+    return entries.some(([first, second, ...more]) => {
+      if (first !== cmd) return false;
+      if (second === undefined) return true;
+      const at = candidates.find(c => words[c] === second);
+      if (at === undefined) return false;
+      let i = 0;
+      for (const w of words.slice(at + 1)) if (i < more.length && w === more[i]) i++;
+      return i === more.length;
+    });
+  }
+  /** Quote a word that tokenize() unquoted, so the rejoined line parses back to the same words. */
+  function shellQuote(w: string): string {
+    return /^[\w@%+=:,./~$-]+$/.test(w) ? w : `'${w.replace(/'/g, `'"'"'`)}'`;
+  }
+  const TEXT_TOOLS = new Set(["grep", "rg", "echo", "printf", "cat", "sed", "awk", "less", "head", "tail"]);
+  /**
+   * The arguments a Hydra script receives, where a short -m means --multirun:
+   * after `x.py`, after `python [flags] x.py`, after `python -m module` (pytest
+   * excepted, whose -m selects markers), and through `uv run`, `conda run` and
+   * the other environment runners.
+   */
+  function hydraArgs(command: string, args: string[]): string[] | undefined {
+    if (command.endsWith(".py")) return args;
+    if (/^python(3(\.\d+)?)?$/.test(command)) {
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === "-m") return args[i + 1] === "pytest" ? undefined : args.slice(i + 2);
+        if (args[i] === "-W" || args[i] === "-X") { i++; continue; }
+        if (!args[i].startsWith("-")) return args[i].endsWith(".py") ? args.slice(i + 1) : undefined;
+      }
+      return undefined;
+    }
+    if (ENV_RUNNERS.has(command) && args[0] === "run") {
+      for (let j = 1; j < args.length; j++) {
+        if (ENV_RUNNER_VALUE_OPTS.has(args[j])) { j++; continue; }
+        if (!args[j].startsWith("-")) return hydraArgs(basename(args[j]), args.slice(j + 1));
+      }
+    }
+    return undefined;
+  }
+  /**
+   * The command line a Slurm command runs on a compute node, and the directory
+   * it runs in: `sbatch --wrap`'s value, or for srun and salloc the arguments
+   * from the first word that is neither an option nor an option's value
+   * (slurm_value_opts lists the options that take one as the next word).
+   * -D/--chdir moves the directory.
+   */
+  function slurmPayload(command: string, args: string[], here: string): { line: string; dir: string } | undefined {
+    let dir = here;
+    if (command === "sbatch") {
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (a === "--wrap" && i + 1 < args.length) return { line: args[i + 1], dir };
+        if (a.startsWith("--wrap=")) return { line: a.slice("--wrap=".length), dir };
+      }
+      return undefined;
+    }
+    if (command !== "srun" && command !== "salloc") return undefined;
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === "-D" || a === "--chdir") { if (i + 1 < args.length) dir = resolveAny(args[++i], here); continue; }
+      if (a.startsWith("--chdir=")) { dir = resolveAny(a.slice("--chdir=".length), here); continue; }
+      if (SLURM_VALUE_OPTS.has(a)) { i++; continue; }
+      if (a === "--") continue;
+      if (a.startsWith("-")) continue;
+      return { line: args.slice(i).map(shellQuote).join(" "), dir };
+    }
+    return undefined;
+  }
   function severityOf(category: string): "deny" | "ask" | "allow" {
     const value = perAgent(SEVERITY[category], agent) as string | undefined;
     return value === "deny" || value === "allow" ? value : "ask";
@@ -1213,7 +1344,34 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       if (pipedFromPrev && pipelineFetches && SHELL_RUNNERS.has(command) && !dashCArg(args)) {
         if (record({ reason: "pipes a download into a shell", category: "remote-code" })) return worst;
       }
-      if (NETWORK_FETCHERS.has(command)) pipelineFetches = true;
+      if (NETWORK_FETCHERS.has(command)) {
+        pipelineFetches = true;
+        if (record({ reason: "downloads from the network", category: "network-fetch" })) return worst;
+      }
+      if (SLURM_JOB.has(command) || (command === "scontrol" && SCONTROL_JOB.has(subcommandOf(args)))) {
+        if (record({ reason: "submits or changes a Slurm job, which runs outside the container", category: "slurm-job" })) return worst;
+        // The payload runs on a compute node against the real home, so it is
+        // judged too: `srun rm -rf ~` is the deny it would be typed bare.
+        const payload = slurmPayload(command, args, here);
+        if (payload) {
+          const nested = dangerReason(payload.line, payload.dir);
+          if (nested && record(nested)) return worst;
+        }
+        continue;
+      }
+      // Hydra's multirun submits through its launcher (submitit's on the
+      // cluster), from inside a Python process no command rule sees. Jobs
+      // submitted from Python code without it are not caught.
+      if (!TEXT_TOOLS.has(command) && (args.some(a => a === "--multirun" || a.startsWith("hydra/launcher=") ||
+          a.replace(/^\+*/, "") === "hydra.mode=MULTIRUN") || hydraArgs(command, args)?.includes("-m"))) {
+        if (record({ reason: "a hydra --multirun can submit Slurm jobs through its launcher", category: "slurm-job" })) return worst;
+      }
+      if (matchesEntry(FETCH_SUBCMDS, command, args)) {
+        if (record({ reason: "downloads from the network", category: "network-fetch" })) return worst;
+      }
+      if (matchesEntry(INSTALLERS, command, args)) {
+        if (record({ reason: "installs packages", category: "package-install" })) return worst;
+      }
       if (command === "cd") {
         const target = firstNonFlag(args);
         if (!target) here = HOME;
@@ -1270,7 +1428,19 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       if (command === "chmod") {
         const d = chmodWorldWritableDanger(args, here, vars);
         if (d && record(d)) return worst;
-        if (d) continue;
+      }
+      // After the world-writable rule, not instead of it: that rule's scratch
+      // tier is allow, and inside the container any chmod still asks.
+      if (PERMISSION.has(command)) {
+        if (record({ reason: "changes permissions", category: "permission-change" })) return worst;
+      }
+      // A recursive force rm took its own branch above. Plain deletes strictly
+      // below a scratch root go unasked for the same reason that branch gives.
+      if (FILE_DELETE.has(command)) {
+        const targets = args.filter(a => !a.startsWith("-")).map(t => expandVars(t, vars));
+        const scratchOnly = targets.length > 0 &&
+          targets.every(t => (hereKnown || t.startsWith("/")) && isScratchTarget(resolveAny(t, here)));
+        if (!scratchOnly && record({ reason: "deletes files", category: "file-delete" })) return worst;
       }
       if (command === "git") {
         const r = gitBypassReason(args);
@@ -1283,6 +1453,12 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         if (gc && record({ reason: gc, category: "git-guard-bypass" })) return worst;
         const c = gitCleanIgnoredReason(args);
         if (c && record({ reason: c, category: "git-clean-ignored" })) return worst;
+        if (subcommandOf(args, GIT_VALUE_OPTS) === "clone") {
+          if (record({ reason: "clones a repository from the network", category: "network-fetch" })) return worst;
+        }
+        if (subcommandOf(args, GIT_VALUE_OPTS) === "clean" && !args.some(a => a === "--dry-run" || /^-[dfiqxX]*n/.test(a))) {
+          if (record({ reason: "git clean deletes untracked files", category: "file-delete" })) return worst;
+        }
       }
       if (command === "find") {
         // Judged on the STARTING POINT, as rm is judged on its target: a find
@@ -1301,6 +1477,16 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         }
         if (findPolicy === "exec" && args.some(a => FIND_EXEC.has(a))) {
           if (record({ reason: "find with -exec/-delete", category: "find" })) return worst;
+        }
+        // What find deletes or re-permissions itself, or through the command an
+        // -exec runs. Only these two categories: judging the -exec command whole
+        // would start asking on the workstation, where find_policy is off for claude.
+        const execs = args.flatMap((a, i) => (["-exec", "-execdir", "-ok", "-okdir"].includes(a) && i + 1 < args.length ? [basename(args[i + 1])] : []));
+        if (args.includes("-delete") || execs.some(c => FILE_DELETE.has(c))) {
+          if (record({ reason: "find deletes files", category: "file-delete" })) return worst;
+        }
+        if (execs.some(c => PERMISSION.has(c))) {
+          if (record({ reason: "find changes permissions", category: "permission-change" })) return worst;
         }
       }
       // `eval` never reaches the shell-runner branch below: it takes its script

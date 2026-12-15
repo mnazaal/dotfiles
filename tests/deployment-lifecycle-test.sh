@@ -16,6 +16,9 @@ trap 'chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
 # internal symlinks (.config/pi/agent/AGENTS.md) that the assertions below depend on.
 copy_repo() { rsync -a --no-devices --no-specials "$1/" "$2"; }
 
+# On the cluster WRKDIR is set, and link would also build the moat fake home
+# there; tests/moat-home-test.sh covers that step.
+unset WRKDIR
 home="$tmp/home"
 outside="$tmp/unrelated-target"
 mkdir -p "$home" "$outside" "$tmp/bin"

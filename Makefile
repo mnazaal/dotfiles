@@ -1,4 +1,4 @@
-.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config pi-packages audit-skills
+.PHONY: help link cron clean clean-cron check check-requirements test session-entry check-guardrails-native-sync check-machinery-ro-sync check-skill-frontmatter check-pi-config pi-packages audit-skills moat-home
 
 help:
 	@printf '%s\n' \
@@ -9,6 +9,7 @@ help:
 		'session-entry - point the GDM session at mango-session (needs root, once per machine)' \
 		'check  - run tests, the drift checks (guardrail sync, machinery binds, skill frontmatter, pi config), doctor, ShellCheck, and shfmt (Org agenda optional)' \
 		'pi-packages - install the pi packages settings.json declares' \
+		'moat-home - set up the fake home moat mounts for agents on the cluster (link runs it where WRKDIR is set)' \
 		'audit-skills - skill firing audit over the session transcripts (minutes; not part of check)'
 
 # Claude Code saves /model and /effort picks into ~/.claude/settings.json, and
@@ -56,6 +57,17 @@ link:
 	[ -L "$$link" ] || [ ! -e "$$link" ] || { echo "link: $$link is a real directory; move its files to ~/.config/antigravity first" >&2; exit 1; }; \
 	ln -sfn ../../../.config/antigravity "$$link"
 	python3 .agents/deploy-agy-settings.py .config/antigravity/settings.json .agents/guardrails/sensitive-paths.json "$(AGY_STATE_DIR)/antigravity-cli/settings.json"
+	@if [ -n "$(MOAT_HOME)" ]; then $(MAKE) --no-print-directory moat-home; fi
+
+# The fake home moat mounts as $HOME for agents on the cluster (Triton), kept in
+# step with envs.dotfiles.home in .config/moat/moat-config.yaml. Only where
+# $WRKDIR is set, which is the cluster: elsewhere it is empty and link skips it.
+MOAT_HOME = $(if $(WRKDIR),$(WRKDIR)/moat-home)
+MOAT_SITE_SKILLS = /scratch/shareddata/triton-skills
+
+moat-home:
+	@[ -n "$(MOAT_HOME)" ] || { echo "moat-home: WRKDIR is unset; this target is for the cluster" >&2; exit 1; }
+	python3 .agents/deploy-moat-home.py "$(CURDIR)" "$(HOME)" "$(MOAT_HOME)" "$(MOAT_SITE_SKILLS)"
 
 # Installing the schedule is a per-host decision, so it is its own target rather
 # than part of link: a crontab says what this machine runs, and the same link on
@@ -147,7 +159,7 @@ check-requirements:
 # once instead of hiding the files below the first one.
 TESTS = crontab-sync clean-cron zsh-plugins agent-checkpoint guardrails-skill-state \
 	pi-shim agy-hook git-hooks-confinement sandbox-env sandbox-profile deployment-lifecycle \
-	drift-checks hpc hpc-frozen-code
+	drift-checks hpc hpc-frozen-code moat-home
 
 test:
 	@failed=; \

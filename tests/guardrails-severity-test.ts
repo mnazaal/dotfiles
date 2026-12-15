@@ -78,7 +78,7 @@ const loadedSkills = new Set<string>(
   (gates.gates ?? []).flatMap((g: { skills?: string[] }) => g.skills ?? []),
 );
 
-const railsFor = new Map(AGENTS.map((a) => [a, createGuardrails(a)]));
+const railsFor = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: false })]));
 const decideAs = (agent: string, command: string) =>
   railsFor.get(agent)!.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision;
 
@@ -580,7 +580,120 @@ const TABLE: Row[] = [
   { command: "ls ~/.aws", expected: "deny", note: "control: the credential dir itself" },
   { command: "cat ~/.ssh/config", expected: "deny", note: "control: inside the credential dir" },
   { command: "cp x ~/.ssh:ro", expected: "deny", note: "control: a non-name character still ends the path" },
+
+  // --- the container ask list stays allow on the workstation -----------------
+  // severity_in_container turns these to ask under moat; outside it they must
+  // keep their old verdict, or every workstation session starts prompting.
+  { command: "sbatch job.sh", expected: "allow" },
+  { command: "rm notes.txt", expected: "allow" },
+  { command: "chmod +x run.sh", expected: "allow" },
+  { command: "pip install numpy", expected: "allow" },
+  { command: "curl -O https://example.com/data.csv", expected: "allow" },
+  { command: "find . -name '*.pyc' -exec rm {} +", expected: { default: "allow", pi: "ask" }, note: "pi's find_policy asks on any -exec" },
+  { command: "srun rm -rf ~", expected: "deny", note: "a Slurm payload is judged as if typed bare" },
 ];
+
+// --- inside a moat container (Triton) ----------------------------------------
+// The overlay is selected by GuardOptions.inContainer, pinned here in both
+// directions so the table reads the same whether or not the suite itself runs
+// inside apptainer.
+const containerRails = new Map(AGENTS.map((a) => [a, createGuardrails(a, { inContainer: true })]));
+const CONTAINER_TABLE: Row[] = [
+  { command: "sbatch job.sh", expected: "ask", note: "a job runs outside the container" },
+  { command: "srun --time=00:10:00 --mem=2G pytest", expected: "ask" },
+  { command: "salloc --time=1:00:00", expected: "ask" },
+  { command: "scancel 12345", expected: "ask" },
+  { command: "scontrol update jobid=12345 TimeLimit=2:00:00", expected: "ask" },
+  { command: "scontrol show job 12345", expected: "allow", note: "a read" },
+  { command: "squeue -u someone", expected: "allow" },
+  { command: "sacct -j 12345", expected: "allow" },
+  { command: "rm notes.txt", expected: "ask" },
+  { command: `rm ${scratch}/x.log`, expected: "allow", note: "below a scratch root, as for rm -rf" },
+  { command: "rmdir build", expected: "ask" },
+  { command: "find . -name '*.pyc' -delete", expected: "ask" },
+  { command: "git clean -fd", expected: "ask" },
+  { command: "git clean -n", expected: "allow", note: "a dry run deletes nothing" },
+  { command: "rm -rf build", expected: "ask", note: "the existing recursive rule, unchanged" },
+  { command: "chmod +x run.sh", expected: "ask" },
+  { command: "chown someone file", expected: "ask" },
+  { command: "pip install numpy", expected: "ask" },
+  { command: "python -m pip install numpy", expected: "ask" },
+  { command: "uv add jax", expected: "ask" },
+  { command: "npm install", expected: "ask" },
+  { command: "uv sync", expected: "allow", note: "installs only what the lockfile names" },
+  { command: "uv run pytest", expected: "allow" },
+  { command: "curl -O https://example.com/data.csv", expected: "ask" },
+  { command: "wget https://example.com/data.csv", expected: "ask" },
+  { command: "sh -c 'sbatch job.sh'", expected: "ask", note: "found through sh -c" },
+  { command: "find . -name '*.pyc' -exec rm {} +", expected: "ask", note: "deletes through -exec" },
+  { command: "find . -type f -exec chmod 644 {} ;", expected: "ask" },
+  { command: "scrontab job.cron", expected: "ask" },
+  { command: "sbatch --wrap 'rm -rf ~'", expected: "deny", note: "the payload runs against the real home" },
+  { command: "srun -t 10 rm -rf ~", expected: "deny", note: "a spaced flag value must not hide the payload" },
+  { command: "python train.py --multirun experiment=a,b", expected: "ask", note: "hydra submits through its launcher" },
+  { command: `chmod 777 ${scratch}/x`, expected: "ask", note: "the scratch tier of world-writable must not skip the ask" },
+  { command: "npm ci", expected: "ask" },
+  { command: "pnpm i", expected: "ask" },
+  { command: "yarn add lodash", expected: "ask" },
+  { command: "conda env create -f env.yml", expected: "ask" },
+  { command: "pip3.11 install numpy", expected: "ask" },
+  { command: "python3.11 -m pip install numpy", expected: "ask" },
+  { command: "pip --index-url https://example.com/simple install numpy", expected: "ask", note: "a flag value between the words" },
+  { command: "uv run --with torch python x.py", expected: "ask" },
+  { command: "git clone https://example.com/repo.git", expected: "ask" },
+  { command: "srun --job-name dd python train.py", expected: "ask", note: "an option's value is not the payload" },
+  { command: "srun -J halt python x.py", expected: "ask" },
+  { command: "srun python sweep.py --mode su", expected: "ask", note: "only the payload's command word counts" },
+  { command: "srun -D ~ rm -rf dotfiles", expected: "deny", note: "--chdir moves where the payload runs" },
+  { command: "python train.py -m experiment=a,b", expected: "ask", note: "hydra's short multirun flag" },
+  { command: "pytest tests/test_x.py -m slow", expected: "allow", note: "pytest's -m selects markers" },
+  { command: "uv run python -m pip install numpy", expected: "ask", note: "uv run CMD is judged as CMD" },
+  { command: "python -mpip install numpy", expected: "ask" },
+  { command: "bun i lodash", expected: "ask" },
+  { command: "pipx install ruff", expected: "ask" },
+  { command: "hf download org/model", expected: "ask" },
+  { command: "uv run pytest -k add", expected: "allow", note: "an install word in a run command's arguments" },
+  { command: "uv run git add .", expected: "allow" },
+  { command: "conda run -n env python db.py create", expected: "allow" },
+  { command: "npm run install", expected: "allow", note: "runs a script; the subcommand is run" },
+  { command: "cargo run -- install", expected: "allow" },
+  { command: "srun bash -c 'rm -rf ~'", expected: "deny", note: "the payload keeps its quoting" },
+  { command: "srun python x.py --pattern 'a|dd'", expected: "ask", note: "a quoted argument stays one word" },
+  { command: "srun --jobid 123 rm -rf ~", expected: "deny" },
+  { command: "uv run train.py -m experiment=a,b", expected: "ask" },
+  { command: "./train.py -m experiment=a,b", expected: "ask" },
+  { command: "python -m src.train -m experiment=a,b", expected: "ask" },
+  { command: "python train.py ++hydra.mode=MULTIRUN", expected: "ask" },
+  { command: "python -m pytest tests/test_x.py -m slow", expected: "allow", note: "pytest's markers" },
+  { command: "grep -rn -- --multirun conf/", expected: "allow", note: "searching for the flag runs nothing" },
+  { command: "conda run -n env pip install numpy", expected: "ask", note: "conda run CMD is judged as CMD" },
+  { command: "uv tool run ruff check .", expected: "ask" },
+  { command: "npm exec cowsay", expected: "ask" },
+  { command: "apptainer pull docker://ubuntu", expected: "ask" },
+  { command: "git clean -nd", expected: "allow", note: "a bundled dry run" },
+  { command: "srun rm -rf ~ \"it's\"", expected: "deny", note: "an apostrophe must not end the payload early" },
+  { command: "srun env MSG=\"it's\" bash -c 'rm -rf ~'", expected: "deny" },
+  { command: "git clean -fd -enode_modules", expected: "ask", note: "an n inside -e's value is not a dry run" },
+  { command: "uv run --python 3.11 pip install x", expected: "ask" },
+  { command: "conda run -n env python train.py -m", expected: "ask" },
+  { command: "python -W ignore train.py -m", expected: "ask" },
+  { command: "yarn test", expected: "allow", note: "control: not an install" },
+  { command: "python3 -m pytest", expected: "allow", note: "control" },
+  { command: "git fetch", expected: "allow", note: "control: routine sync stays unasked" },
+  { command: "ls -la", expected: "allow", note: "control" },
+  { command: "git status", expected: "allow", note: "control" },
+  { command: "python train.py", expected: "allow", note: "control" },
+  { command: "sudo id", expected: "deny", note: "the deny tier is unchanged" },
+  { command: "rm -rf ~", expected: "deny" },
+];
+for (const { command, expected, note } of CONTAINER_TABLE) {
+  test(`container ${label(expected)}: ${command}${note ? ` (${note})` : ""}`, () => {
+    for (const agent of AGENTS) {
+      const got = containerRails.get(agent)!.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision;
+      expect(`${agent}: ${got}`).toBe(`${agent}: ${expectedFor(expected, agent)}`);
+    }
+  });
+}
 
 // The machinery-in-bash rule is relaxed only when the caller says the kernel
 // already pins those paths (the Claude adapter derives this from the native
@@ -590,7 +703,7 @@ const TABLE: Row[] = [
 // test` or `bun test` never tripped it -- 60% gate compliance, and not one
 // firing across a day of running exactly those commands.
 test("test-command capability: runner subcommands count as a test run", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   for (const command of ["pytest -q", "make test", "bun test ./tests/x.ts", "cargo test", "go test ./...", "make test-unit"]) {
     const r = rails.evaluate({ tool: "bash", command, cwd }, new Set());
     expect(`${command}: ${r.decision}`).toBe(`${command}: deny`);
@@ -610,7 +723,7 @@ test("test-command capability: runner subcommands count as a test run", () => {
 // auto-approves `ask`, which meant one `rm -rf` anywhere in a call silently
 // disabled every bash gate in it. Strictest wins now.
 test("skill gates survive an ask-tier danger in the same call", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const gated = "git worktree add --detach /tmp/x HEAD";
   const askTier = `rm -rf ${scratch}/keep build`;
   expect(rails.evaluate({ tool: "bash", command: gated, cwd }, new Set()).decision).toBe("deny");
@@ -630,7 +743,7 @@ test("skill gates survive an ask-tier danger in the same call", () => {
 // Seven friction-log sightings: a read-only `git worktree list` was refused as
 // "creating or removing a git worktree". Only the verbs that change worktrees gate.
 test("dev-worktree gate: changing a worktree, not listing one", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   for (const command of ["git worktree list", "git worktree list --porcelain", "git status && git worktree list"]) {
     expect(`${command}: ${rails.evaluate({ tool: "bash", command, cwd }, new Set()).decision}`).toBe(`${command}: allow`);
   }
@@ -647,7 +760,7 @@ test("dev-worktree gate: changing a worktree, not listing one", () => {
 // commit is caught by the skill's own routing, not here. `git merge-base` must
 // stay ungated: it is the dry-run check dev-git prescribes before a merge.
 test("code-review gate: integration and PR moments, not everyday git", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   for (const command of ["git merge --ff-only main", "git merge main", "gh pr create --fill"]) {
     const r = rails.evaluate({ tool: "bash", command, cwd }, new Set());
     expect(`${command}: ${(r.skills ?? []).includes("code-review")}`).toBe(`${command}: true`);
@@ -665,7 +778,7 @@ test("code-review gate: integration and PR moments, not everyday git", () => {
 // and fired on `git merge --abort`, which integrates nothing. The PR verb is now
 // matched as the word after `pr`, and abort/continue/quit forms are exempt.
 // Each list is compared whole, so a red run names every case it misses.
-const reviewRails = createGuardrails("claude");
+const reviewRails = createGuardrails("claude", { inContainer: false });
 const reviewGated = (command: string) =>
   (reviewRails.evaluate({ tool: "bash", command, cwd }, new Set()).skills ?? []).includes("code-review");
 test("code-review gate: fires on every integrating verb", () => {
@@ -725,7 +838,7 @@ test("env files: denied for the typed tools, and only where they should be", () 
 });
 
 test("typed writes cover the deployed crontab, unit directory and settings copy", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const home = process.env.HOME;
   for (const path of [
     `${home}/dotfiles/.local/cron`,
@@ -746,7 +859,7 @@ test("Pi's machinery is protected under its ~/.pi spelling from host Bash", () =
 });
 
 test("shell history is protected where zsh writes it", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const path = `${process.env.HOME}/.local/state/zsh/history`;
   const r = rails.evaluate({ tool: "Read", paths: [path], cwd, operation: "read" }, loadedSkills);
   expect(r.decision).toBe("deny");
@@ -780,7 +893,7 @@ test.skipIf(!existsSync(guardedDir))("a symlink does not walk around path rules"
 test("a linked working directory does not make every word a link", () => {
   const linkedCwd = join(fixture, "linked-cwd");
   symlinkSync(join(fixture, "plain"), linkedCwd);
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const command = "find . -not -path '*/.env/*'";
   expect(rails.evaluate({ tool: "bash", command, cwd: linkedCwd }, loadedSkills).decision).toBe("allow");
 });
@@ -793,7 +906,7 @@ test("a link into machinery stays runnable from Bash", () => {
 });
 
 test("option forms do not hide a rule", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const decide = (command: string) => `${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`;
   for (const command of [
     "git commit -n -m x", "git commit -nm x", "git commit -anm x", "git commit --no-ver -m x", "git am -n",
@@ -823,7 +936,7 @@ test("option forms do not hide a rule", () => {
 // The price is a known hole, older than this test: `echo hi # don't<newline>sudo id`
 // is allowed, because the apostrophe opens a quote that hides the second line.
 test("a # never hides a real command from the scanner", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   for (const command of [
     "n=\"$(grep -c \" #\" f.txt)\"; git push --force origin main",
     "cat <<EOF\n# $(sudo id)\nEOF",
@@ -835,14 +948,14 @@ test("a # never hides a real command from the scanner", () => {
 });
 
 test("find's file-writing primaries all count as writes", () => {
-  const rails = createGuardrails("pi");
+  const rails = createGuardrails("pi", { inContainer: false });
   for (const primary of ["-fprintf /tmp/x %p", "-fprint /tmp/x", "-fprint0 /tmp/x", "-fls /tmp/x"]) {
     expect(rails.evaluate({ tool: "bash", command: `find . ${primary}`, cwd }, loadedSkills).decision).toBe("ask");
   }
 });
 
 test("every Asta tool and fetch form reaches the research-protocol gate", () => {
-  const rails = createGuardrails("pi");
+  const rails = createGuardrails("pi", { inContainer: false });
   const decide = (tool: string, input: Record<string, unknown>) => rails.evaluate(toolEventFromInput(tool, input, cwd), new Set()).decision;
   expect(decide("mcp__asta-mcp__snippet_search", { query: "x" })).toBe("deny");
   expect(decide("fetch_content", { urls: ["https://arxiv.org/abs/1"] })).toBe("deny");
@@ -916,12 +1029,12 @@ test("protected globs: typed tools read and do not write", () => {
   }
 });
 test("protected globs: a path on a tool that also carries a command is still judged", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const event = toolEventFromInput("mcp__x__write_file", { command: "x", path: "main.tex" }, cwd);
   expect(rails.evaluate(event, loadedSkills).decision).toBe("deny");
 });
 test("protected globs: a large command stays cheap to scan", () => {
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const json = JSON.stringify(Array.from({ length: 2000 }, (_, id) => ({ id, kind: "x" })));
   const started = performance.now();
   rails.evaluate({ tool: "bash", command: `echo '${json}'`, cwd }, loadedSkills);
@@ -932,7 +1045,7 @@ test("protected globs: a link to a protected file counts as naming it", () => {
   const link = join(fixture, "link.txt");
   writeFileSync(real, "x");
   symlinkSync(real, link);
-  const rails = createGuardrails("claude");
+  const rails = createGuardrails("claude", { inContainer: false });
   const decide = (command: string) => `${command}: ${rails.evaluate({ tool: "bash", command, cwd }, loadedSkills).decision}`;
   expect(decide(`echo z >> ${link}`)).toBe(`echo z >> ${link}: deny`);
   expect(decide(`sed -i --follow-symlinks s/o/z/ ${link}`)).toBe(`sed -i --follow-symlinks s/o/z/ ${link}: deny`);
