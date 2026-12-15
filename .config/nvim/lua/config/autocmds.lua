@@ -16,7 +16,9 @@ vim.api.nvim_create_autocmd("BufReadPost", {
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = augroup,
   callback = function()
-    vim.hl.hl_op({ higroup = "IncSearch", timeout = 150 })
+    -- hl_op is Neovim 0.13's name; an older nvim (Triton's) has only on_yank.
+    local flash = vim.hl.hl_op or vim.hl.on_yank
+    flash({ higroup = "IncSearch", timeout = 150 })
   end,
 })
 
