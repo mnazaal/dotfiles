@@ -77,6 +77,7 @@ and leave the row here.
 | Claim | Requires |
 |-------|----------|
 | tests pass | focused/full test command output with zero failures |
+| a test file guards a behaviour | the gate's own collection lists the file's tests (the runner's collect-only/list mode through the gate's command). Running the file by explicit path collects names the gate's discovery pattern skips |
 | lint clean | configured lint command output with zero errors |
 | types clean | configured type checker (`ty check`, or project's own) output with zero errors — required alongside tests/lint for non-trivial Python changes |
 | build works | configured build command exits zero |

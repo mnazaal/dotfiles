@@ -71,7 +71,8 @@ Sections divide by cardinality:
   execution order, early tests, open risks. Two live execution orders means
   the plan no longer says what to do next; a resolved risk is not a risk; a
   stale pin is worse than no pin, because it is trusted.
-- **Append-only — the one section that grows.** The decision log.
+- **Append-only — the one section that grows.** The decision log, bounded
+  by its roll (Decision Log below).
 
 When a pivot lands: rewrite the affected single-valued sections, append one
 decision-log entry for what changed and why, and move any result the work
@@ -108,9 +109,7 @@ If the file fails on entry, STOP and report the competing threads; do not guess
 which is live. Several unmarked forward-looking sets have no determinable
 target, and rewriting the wrong one silently deletes live work.
 Compaction is a separate pass, confirmed by the user. On exit, exactly one
-unmarked live set survives. In a user-requested compaction, superseded
-decision-log entries may leave the file when the plan names the commit that
-holds them (`git show <sha>:PLAN.md`).
+unmarked live set survives. The decision-log roll needs no confirmation.
 
 ## Decision Log
 
@@ -130,8 +129,15 @@ condition checkable against the project's own state (`LOG.md`, `results/`, a
 file appearing) over a bare date, and prefer a bare date over nothing.
 
 Superseding edits the old entry's status line and appends a new entry; it
-never rewrites or deletes the original. The rationale for a choice you later
-reversed is the most expensive thing to reconstruct.
+never rewrites the original. The rationale for a choice you later reversed
+is the most expensive thing to reconstruct, so it leaves the file only by
+the roll.
+
+**Roll the decision log past ~3000 lines**, the way `context-project-docs`
+rolls `LOG.md` (its own commit, a main-branch sha). Only entries superseded
+in full roll, and each leaves a one-line stub in its place —
+`- <date> <title>: superseded by <entry>; git show <sha>:PLAN.md` — so a
+reference by title still resolves.
 
 A decision entry that invalidates a single-valued section is not complete until
 that section is rewritten. Appending the entry and leaving the execution order,

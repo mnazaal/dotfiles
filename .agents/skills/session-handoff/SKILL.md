@@ -34,7 +34,7 @@ compacting — is `agent-orchestration`'s Phase Boundaries, which puts it third.
    hand-edited.
 
    ```markdown
-   <!-- session-handoff:begin (2026-07-27) -->
+   <!-- session-handoff:begin (2026-07-27, <HEAD sha at write time>) -->
    …state, entry point, next action…
    <!-- session-handoff:end -->
    ```
@@ -129,8 +129,14 @@ Read what this skill writes BEFORE acting:
    newest SESSION HANDOFF block. It is NOT necessarily the first entry — runs
    logged afterwards prepend above it — so falling through to "read the newest
    `research-run` blocks" silently skips the handoff.
-3. The rest of `PLAN.md`: execution order, open risks, decision log.
-4. Verify live state before trusting any of it: `git branch --show-current`,
+3. The rest of `PLAN.md`: the execution order's current step and open risks.
+   Search the decision log by title or term when a question needs it,
+   rather than reading it whole.
+4. Verify live state before trusting any of it. First, the begin marker's
+   sha: `git merge-base --is-ancestor <sha> HEAD`, then
+   `git log --oneline <sha>..HEAD`. Any commit past the handoff's own means
+   the block predates later work; read those commits before its entry
+   point. Then `git branch --show-current`,
    uncommitted work, `git branch --no-merged <base>` for agent branches
    already holding work, and any experiments still running (cluster jobs,
    background tasks; a results directory's exit files beside the scheduler

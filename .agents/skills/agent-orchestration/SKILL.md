@@ -43,7 +43,10 @@ Every delegated task states:
 2. Exact scope: paths, files, repos, query terms, or artifacts. For a lane in
    a worktree, name the base as a branch the worktree is created from, have
    the agent check `git rev-parse HEAD` against it first, and take branch
-   names from the repo's branch guard.
+   names from the repo's branch guard. Before launching, run the brief's
+   premise yourself as one command — e.g. a collection-only run showing the
+   tests the lane will change exist and are collected — and paste its output
+   into the brief. A lane whose premise fails is not launched.
 3. Whether the subagent may edit files. Default: read-only.
 4. Required output shape: findings, file:line evidence, risks, and next
    action. State it as a contract on the final message — the last message IS

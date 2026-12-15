@@ -87,6 +87,9 @@ one fixed shape, in chat and in a structured question tool alike:
 2. **The options**, as a short lettered list — a, b, c — each letter paired
    with a name so an answer can say "(b) the soft hook" unambiguously. Each
    option gets one line of what choosing it means, and its main pro and con.
+   Before writing the recommended option's con, spend one pass removing it
+   within the project's design frame; show it only if that pass failed, with
+   one line on what was tried.
    Include "other/neither" only when it is a real option. In a code design
    question each option shows the code the user would write, and every name
    in it is defined in the same message. When one question
@@ -95,7 +98,10 @@ one fixed shape, in chat and in a structured question tool alike:
    before it is written.
 3. **Recommendation last**: the option you would pick and the one or two
    reasons that decide it. A question you cannot attach a recommendation to is
-   not ready to ask — inspect or probe first.
+   not ready to ask — inspect or probe first. A recommendation that is
+   reversible, changes no decision the user already made, and has nothing
+   measured or stated against it is not a blocked decision: act on it and
+   report what you did.
    Word the question so that "yes" accepts the recommendation.
 
 In a structured question tool, the options map onto the tool's option slots
