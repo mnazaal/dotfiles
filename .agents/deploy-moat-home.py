@@ -16,6 +16,10 @@ It also writes:
     the guardrails' "ask" reaches a prompt.
   - FAKE/.config/pi/agent/settings.json: the tracked settings without
     shellPath, whose pi-bash wraps every command in bwrap.
+  - FAKE/.config/pi/agent/mcp.json: the tracked MCP config without servers
+    whose key comes from a shell command (`!pass show ...`). The container has
+    no password store, and the key stays in it rather than being copied to
+    shared cluster storage.
   - FAKE/.agents/skills/<name>: links to the site's shared skills, and
     FAKE/.claude/rules/triton-rules.md: the site's agent rules, for Claude.
 
@@ -28,6 +32,7 @@ import sys
 import tempfile
 
 EXTRA_LINKS = (".claude/skills",)  # links `make link` makes outside stow
+GENERATED = {".config/pi/agent/mcp.json"}  # stow links written as cluster copies instead
 CLAUDE_ALLOW = ["Bash", "Read", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Skill"]
 
 
@@ -68,7 +73,8 @@ def mirror_links(dotfiles, home, fake):
         names = files + [d for d in dirs if os.path.islink(os.path.join(root, d))]
         for name in names:
             rel = os.path.relpath(os.path.join(root, name), dotfiles)
-            made += mirror_one(rel, home, fake, real_dotfiles, ours)
+            if rel not in GENERATED:
+                made += mirror_one(rel, home, fake, real_dotfiles, ours)
     for rel in EXTRA_LINKS:
         if os.path.islink(os.path.join(home, rel)):
             made += mirror_one(rel, home, fake, None, ours)
@@ -166,6 +172,27 @@ def pi_settings(dotfiles, fake):
         os.unlink(tmp.name)
 
 
+def shell_secret(value):
+    """Whether a server entry reads a value from a shell command (`!cmd`)."""
+    if isinstance(value, str):
+        return value.startswith("!")
+    if isinstance(value, dict):
+        return any(shell_secret(v) for v in value.values())
+    if isinstance(value, list):
+        return any(shell_secret(v) for v in value)
+    return False
+
+
+def pi_mcp(dotfiles, fake):
+    with open(os.path.join(dotfiles, ".config/pi/agent/mcp.json")) as f:
+        config = json.load(f)
+    servers = config.get("mcpServers", {})
+    for name in [n for n, s in servers.items() if shell_secret(s)]:
+        del servers[name]
+        print(f"moat-home: pi MCP server {name} left out (its key comes from a shell command)", file=sys.stderr)
+    write_json(fake, os.path.join(fake, ".config/pi/agent/mcp.json"), config, 0o444)
+
+
 def prune_site_skills(site, dotfiles, fake):
     """Drop site-skill links whose skill is gone or now has a copy of ours.
 
@@ -233,6 +260,7 @@ def main():
     made = mirror_links(dotfiles, home, fake)
     claude_settings(dotfiles, fake)
     pi_settings(dotfiles, fake)
+    pi_mcp(dotfiles, fake)
     site_skills(site, dotfiles, fake)
     print(f"moat-home: {fake} ready ({made} links updated)")
 

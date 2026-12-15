@@ -10,7 +10,7 @@
     "npm:pi-ask-user",
     "npm:pi-web-access",
     "npm:pi-simplify",
-    "git:github.com/nicobailon/pi-subagents",
+    "npm:pi-subagents",
     "npm:@zackify/pi-claude-permissions",
     "npm:@pi-archimedes/diff",
     "npm:@ogulcancelik/pi-minimal-footer"

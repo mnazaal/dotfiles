@@ -31,6 +31,19 @@ printf 'x\n' >"$dotfiles/.config/moat/extra.txt"
 mkdir -p "$fake/.agents"
 chmod 755 "$fake"
 printf 'mine\n' >"$fake/.agents/AGENTS.md"
+# A server with no shell-command secret, kept beside asta-mcp, which reads its
+# key with `!pass show` and is left out.
+python3 - "$dotfiles/.config/pi/agent/mcp.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+assert any(str(v).startswith("!") for s in c["mcpServers"].values() for v in s.get("headers", {}).values()), \
+    "fixture: no server reads its key from a shell command"
+c["mcpServers"]["plain"] = {"url": "https://example.invalid/mcp"}
+json.dump(c, open(sys.argv[1], "w"))
+PY
+# An earlier deploy mirrored mcp.json as a link; it becomes the cluster copy.
+mkdir -p "$fake/.config/pi/agent"
+ln -s ../../../dotfiles/.config/pi/agent/mcp.json "$fake/.config/pi/agent/mcp.json"
 
 # Without WRKDIR, link builds no fake home.
 env -u WRKDIR make --no-print-directory -C "$dotfiles" link HOME="$home" >/dev/null
@@ -87,6 +100,18 @@ got = json.load(open(path)); want = json.load(open(os.path.join(dotfiles, ".conf
 assert "shellPath" not in got, "shellPath would run every command under bwrap"
 want.pop("shellPath")
 assert got == want
+PY
+
+python3 - "$dotfiles" "$fake" <<'PY' || fail "pi MCP copy is wrong"
+import json, os, sys
+dotfiles, fake = sys.argv[1:]
+path = os.path.join(fake, ".config/pi/agent/mcp.json")
+assert not os.path.islink(path), "still the mirrored link"
+got = json.load(open(path))["mcpServers"]
+want = json.load(open(os.path.join(dotfiles, ".config/pi/agent/mcp.json")))["mcpServers"]
+assert "asta-mcp" not in got, "kept a server whose key comes from pass"
+assert got["plain"] == want["plain"], "dropped a server with no shell secret"
+assert set(got) == set(want) - {"asta-mcp"}, sorted(got)
 PY
 
 [ "$(readlink "$fake/.agents/skills/triton-sbatch-drafting-skill")" = "$site/triton-sbatch-drafting-skill" ] ||
