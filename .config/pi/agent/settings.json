@@ -3,7 +3,6 @@
   "defaultModel": "deepseek-v4.1-flash",
   "defaultThinkingLevel": "high",
   "shellPath": "~/.local/scripts/pi-bash",
-  "shellCommandPrefix": "[ -n \"$APPTAINER_CONTAINER\" ] && command -v gomi >/dev/null && { shopt -s expand_aliases; alias rm=gomi; }",
   "npmCommand": [
     "bun"
   ],

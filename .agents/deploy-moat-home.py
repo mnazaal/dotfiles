@@ -15,13 +15,14 @@ It also writes:
     and acceptEdits with every tool allowed instead of bypassPermissions, so
     the guardrails' "ask" reaches a prompt.
   - FAKE/.config/pi/agent/settings.json: the tracked settings without
-    shellPath, whose pi-bash wraps every command in bwrap.
+    shellPath, whose pi-bash wraps every command in bwrap, and without the
+    NOT_IN_MOAT package.
   - FAKE/.config/pi/agent/mcp.json: the tracked MCP config without servers
     whose key comes from a shell command (`!pass show ...`). The container has
     no password store, and the key stays in it rather than being copied to
     shared cluster storage.
-  - FAKE/.local/bin/gomi: a copy of the host's gomi, which `rm` is an alias
-    for, and FAKE/.zshrc: the line that defines that alias for Claude Code.
+  - FAKE/.local/bin/gomi: a copy of the host's gomi, the trash tool the
+    guardrails run in place of an agent's plain `rm`.
   - FAKE/.agents/skills/<name>: links to the site's shared skills, and
     FAKE/.claude/rules/triton-rules.md: the site's agent rules, for Claude.
 
@@ -36,6 +37,7 @@ import tempfile
 
 EXTRA_LINKS = (".claude/skills",)  # links `make link` makes outside stow
 GENERATED = {".config/pi/agent/mcp.json"}  # stow links written as cluster copies instead
+NOT_IN_MOAT = "npm:remote-pi"  # drives pi from a phone; for personal hosts only
 CLAUDE_ALLOW = ["Bash", "Read", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Skill"]
 
 
@@ -159,6 +161,7 @@ def pi_settings(dotfiles, fake):
     with open(os.path.join(dotfiles, ".config/pi/agent/settings.json")) as f:
         settings = json.load(f)
     settings.pop("shellPath", None)
+    settings["packages"] = [p for p in settings.get("packages", []) if NOT_IN_MOAT not in json.dumps(p)]
     deployed = os.path.join(fake, ".config/pi/agent/settings.json")
     if not parent_ready(fake, deployed):
         sys.exit(f"moat-home: cannot write {deployed}")
@@ -196,32 +199,27 @@ def pi_mcp(dotfiles, fake):
     write_json(fake, os.path.join(fake, ".config/pi/agent/mcp.json"), config, 0o444)
 
 
-ZSHRC_TRASH_LINE = '[[ -r "$HOME/.config/zsh/rm-trash.zsh" ]] && source "$HOME/.config/zsh/rm-trash.zsh"'
-
-
 def trash_tool(fake):
     try:
         _trash_tool(fake)
     except OSError as e:
         # The fake home is the agents' to write: a file they changed must not
         # stop `make link` before the site skills are linked.
-        print(f"moat-home: rm-trash setup skipped: {e}", file=sys.stderr)
+        print(f"moat-home: gomi not copied: {e}", file=sys.stderr)
 
 
 def _trash_tool(fake):
-    """Give the container the `rm=gomi` alias: gomi in .local/bin, and .zshrc.
+    """Copy gomi to FAKE/.local/bin, where the guard (core.ts) looks for it.
 
-    The container's PATH names the home's .local/bin. gomi is a copy because
-    the real home is not mounted in moat, so a link to the host binary would
-    dangle there. FAKE/.zshrc is not a stow file, so it is not mirrored; it gets
-    a line sourcing rm-trash.zsh, because Claude Code's zsh snapshot reads
-    ~/.zshrc and not $ZDOTDIR's (its bash snapshot reads .bashrc, a stow file
-    that already sources it). Nothing here empties the agents' trash: run
-    `gomi --prune=14d -f` inside moat now and then.
+    With it there the guard turns an agent's plain `rm` of files into a move to
+    the trash; without it that rm asks. A copy because the real home is not
+    mounted in moat, so a link to the host binary would dangle there. Nothing
+    here empties the agents' trash: run `~/.local/bin/gomi --prune=14d -f`
+    inside moat now and then.
     """
     src = shutil.which("gomi")
     if src is None:
-        print("moat-home: gomi is not on PATH; `rm` inside moat deletes for real", file=sys.stderr)
+        print("moat-home: gomi is not on PATH; agents in moat will ask before every rm", file=sys.stderr)
         return
     dst = os.path.join(fake, ".local/bin/gomi")
     tmp = dst + ".tmp"
@@ -239,24 +237,6 @@ def _trash_tool(fake):
         shutil.copyfileobj(s, d)
         os.fchmod(d.fileno(), 0o755)
     os.replace(tmp, dst)
-
-    rc = os.path.join(fake, ".zshrc")
-    if os.path.islink(rc) or (os.path.lexists(rc) and not os.path.isfile(rc)):
-        print(f"moat-home: {rc} is a link or not a file; add the rm-trash line by hand", file=sys.stderr)
-        return
-    # Bytes, not text: the agents can write anything into this file, and a
-    # decode error would stop `make link` before the site skills are linked.
-    line = ZSHRC_TRASH_LINE.encode()
-    fd = os.open(rc, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "r+b") as f:
-        if os.fstat(f.fileno()).st_size > 1 << 20:
-            print(f"moat-home: {rc} is over 1 MiB; add the rm-trash line by hand", file=sys.stderr)
-            return
-        content = f.read()
-        if line in content.splitlines():
-            return
-        # A last line without its newline would swallow ours.
-        f.write((b"\n" if content and not content.endswith(b"\n") else b"") + line + b"\n")
 
 
 def prune_site_skills(site, dotfiles, fake):

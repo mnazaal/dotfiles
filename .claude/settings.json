@@ -158,7 +158,6 @@
     "filesystem": {
       "allowWrite": [
         "~/.cache",
-        "~/projects",
         "~/org/agents",
         "~/Dropbox/org/agents"
       ],

@@ -62,6 +62,12 @@ export default function (pi: ExtensionAPI) {
     const guardEvent = toolEventFromInput(event.toolName, event.input, cwd);
     const r = rails.evaluate(guardEvent, loadedSkills);
     if (r.decision === "allow") return undefined;
+    // A plain rm becomes a move to the trash, which needs no prompt. pi runs
+    // the input as this handler leaves it.
+    if (r.rewrite && event.toolName === "bash") {
+      event.input.command = r.rewrite;
+      return undefined;
+    }
     if (r.decision === "deny") return { block: true, reason: `Blocked ${event.toolName}: ${r.reason}` };
 
     // ask: prompt when there's a UI, else fail closed.

@@ -67,6 +67,19 @@ state.save(loadedSkills);
 
 const r = rails.evaluate(event, loadedSkills);
 if (r.decision === "allow") process.exit(0);
+// A plain rm becomes a move to the trash, which needs no prompt. updatedInput
+// replaces the whole input, so the other fields go back with it.
+if (r.rewrite) {
+  console.log(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      permissionDecisionReason: "moves the files to the trash instead of deleting them",
+      updatedInput: { ...ti, command: r.rewrite },
+    },
+  }));
+  process.exit(0);
+}
 
 // Capability gates (e.g. subagent delegation) carry no command, path or URL,
 // so only append the offending context when there is one.

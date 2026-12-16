@@ -106,7 +106,7 @@
     "claude": "off",
     "pi": "exec"
   },
-  "_severity": "recursive-force-rm is ASK for every agent since 2026-09-08: the allow tier rested on agent-checkpoint covering the target, and a checkpoint never captures gitignored trees because git add -A honours .gitignore -- so build outputs, caches and results/ were never in a snapshot. Inside the moat container, a bare rm of files (not -r, no directory operand) typed in a one-line command where gomi is installed is file-delete-trashed, allow: the rm=gomi alias (rm-trash.zsh, pi's prefix) moves the files to the agents' trash in the fake home. Recursive rm keeps this tier, because a tree trashed across sandbox mounts is copied, not renamed. On the host agents get no alias, and their sandbox hides the user's trash, which the user empties by hand (gomi --prune). Decided 2026-12-15. Per-category decision for command rules. A string applies to every agent; an object keys by agent like find_policy. An unlisted category resolves to 'ask', so this is fail-safe.",
+  "_severity": "recursive-force-rm is ASK for every agent since 2026-09-08: the allow tier rested on agent-checkpoint covering the target, and a checkpoint never captures gitignored trees because git add -A honours .gitignore -- so build outputs, caches and results/ were never in a snapshot. Per-category decision for command rules. A string applies to every agent; an object keys by agent like find_policy. An unlisted category resolves to 'ask', so this is fail-safe.",
   "severity": {
     "escalation": "deny",
     "confinement": "deny",
@@ -123,7 +123,6 @@
     "recursive-force-rm-scratch": "allow",
     "slurm-job": "allow",
     "file-delete": "allow",
-    "file-delete-trashed": "allow",
     "permission-change": "allow",
     "package-install": "allow",
     "network-fetch": "allow"

@@ -15,7 +15,7 @@
  * yields to a skill-gate `deny`.
  */
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createGuardrails, toolEventFromInput } from "../.agents/guardrails/core.ts";
@@ -695,33 +695,32 @@ for (const { command, expected, note } of CONTAINER_TABLE) {
   });
 }
 
-// With gomi installed, a bare `rm` of files typed in a one-line command is the
-// shells' rm=gomi alias and moves them to the trash, so it goes unasked inside
-// the container (plain deletes were allow on the workstation already). Every
-// form the alias does not reach, every recursive rm and every command the rule
-// does not trust keeps its tier.
-type TrashRow = { command: string; container: Expected; workstation: Expected; note?: string };
+// With gomi installed, the guard offers to run a plain `rm` of files through the
+// trash, so inside the container it goes unasked ("trash"); plain deletes were
+// allow on the workstation already. Anything but that one command, every
+// recursive rm and every word the shell rewrites keeps its tier.
+type TrashRow = { command: string; container: Expected | "trash"; workstation: Expected; note?: string };
 const TRASH_TABLE: TrashRow[] = [
-  { command: "rm notes.txt", container: "allow", workstation: "allow", note: "the alias: into the trash" },
-  { command: "rm -f a.log b.log", container: "allow", workstation: "allow" },
-  { command: "rm -- -x.txt", container: "allow", workstation: "allow" },
+  { command: "rm notes.txt", container: "trash", workstation: "allow" },
+  { command: "rm -f a.log b.log", container: "trash", workstation: "allow" },
+  { command: "rm -- -x.txt", container: "trash", workstation: "allow" },
   { command: "A=1 rm notes.txt", container: "ask", workstation: "allow", note: "nothing may come before rm: an assignment can pick another trash" },
   { command: "XDG_DATA_HOME=/tmp/x rm notes.txt", container: "ask", workstation: "allow", note: "a throwaway trash" },
   { command: "HOME=/tmp/x; rm notes.txt", container: "ask", workstation: "allow" },
   { command: "rm --config=/tmp/x.yaml notes.txt", container: "ask", workstation: "allow", note: "a gomi option rm lacks" },
   { command: "rm -b", container: "ask", workstation: "allow", note: "gomi's restore" },
   { command: "rm --recursive build", container: "ask", workstation: "allow" },
-  { command: "rm --prune=0d -f", container: "ask", workstation: "ask", note: "the alias makes this gomi's prune" },
-  { command: "rm -f {--prune=0d,x}", container: "ask", workstation: "ask", note: "brace expansion yields --prune" },
-  { command: "rm -f \\--prune=0d", container: "ask", workstation: "ask" },
+  { command: "rm --prune=0d -f", container: "ask", workstation: "allow", note: "would be gomi's prune" },
+  { command: "rm -f {--prune=0d,x}", container: "ask", workstation: "allow", note: "brace expansion yields --prune" },
+  { command: "rm -f \\--prune=0d", container: "ask", workstation: "allow" },
   { command: "V=--prune=0d; rm -f $V", container: "ask", workstation: "allow", note: "a variable is not plain (the workstation allows deletes)" },
   { command: "rm *", container: "ask", workstation: "allow", note: "a leading glob can match a file named --prune=0d" },
   { command: "rm ./*.log", container: "ask", workstation: "allow", note: "a glob can match a directory" },
   { command: "rm ./*", container: "ask", workstation: "allow" },
   { command: "rm build>log", container: "ask", workstation: "allow", note: "the redirect touches a directory name" },
   { command: "ls && (true && rm build)", container: "ask", workstation: "allow", note: "so does the parenthesis" },
-  { command: 'rm "a b.txt"', container: "allow", workstation: "allow", note: "a quoted space is a plain name" },
-  { command: "rm prune.log", container: "allow", workstation: "allow", note: "a file named prune is not --prune" },
+  { command: 'rm "a b.txt"', container: "trash", workstation: "allow", note: "a quoted space is a plain name" },
+  { command: "rm prune.log", container: "trash", workstation: "allow", note: "a file named prune is not --prune" },
   { command: "gomi --prune=0d -f -- --dry-run", container: "ask", workstation: "ask", note: "after --, --dry-run is an operand" },
   { command: "rm ..", container: "ask", workstation: "allow", note: "gomi trashes a directory without -r" },
   { command: "rm build", container: "ask", workstation: "allow", note: "a directory operand" },
@@ -736,9 +735,9 @@ const TRASH_TABLE: TrashRow[] = [
   { command: "cd ~- && rm notes.txt", container: "ask", workstation: "allow" },
   { command: "cd -1 && rm notes.txt", container: "ask", workstation: "allow" },
   { command: "cd +1 && rm notes.txt", container: "ask", workstation: "allow" },
-  { command: "cd ./build && rm notes.txt", container: "allow", workstation: "allow", note: "a plain cd is followed" },
-  { command: "cd build && true && rm notes.txt", container: "allow", workstation: "allow" },
-  { command: "true; rm notes.txt", container: "allow", workstation: "allow", note: "no cd, so ; is fine" },
+  { command: "cd ./build && rm notes.txt", container: "trash", workstation: "allow", note: "a plain cd is followed" },
+  { command: "cd build && true && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "true; rm notes.txt", container: "ask", workstation: "allow", note: "joined to another command" },
   // `build` is a directory in the cwd, so each of these would trash a tree.
   { command: "(cd src && make); rm build", container: "ask", workstation: "allow", note: "the cd ends with its subshell" },
   { command: "cd nodir; rm build", container: "ask", workstation: "allow", note: "the cd fails, rm still runs" },
@@ -746,30 +745,39 @@ const TRASH_TABLE: TrashRow[] = [
   { command: "cd src & rm build", container: "ask", workstation: "allow" },
   { command: "cd nodir && make || rm build", container: "ask", workstation: "allow", note: "|| runs rm after a failed cd" },
   { command: "chdir src && rm build", container: "ask", workstation: "allow" },
-  { command: "cd build && true 2>&1 && rm notes.txt", container: "allow", workstation: "allow", note: "2>&1 joins nothing" },
+  { command: "cd build && true 2>&1 && rm notes.txt", container: "ask", workstation: "allow" },
   { command: "cd src && make & rm build", container: "ask", workstation: "allow", note: "& puts the cd in a subshell" },
   { command: "cd src | true; rm build", container: "ask", workstation: "allow" },
   { command: "false && cd src; rm build", container: "ask", workstation: "allow" },
   { command: "CDPATH=a cd src && rm build", container: "ask", workstation: "allow" },
   { command: "\\cd - && rm build", container: "ask", workstation: "allow" },
   { command: "'cd' - && rm build", container: "ask", workstation: "allow" },
+  { command: "cd\ntrue && rm build", container: "ask", workstation: "allow", note: "a newline ends the cd, which goes home" },
+  { command: "cd build &&\nrm notes.txt", container: "ask", workstation: "allow" },
+  { command: "rm link/../build", container: "ask", workstation: "allow", note: "the kernel follows link before .." },
+  { command: "rm ../notes.txt", container: "ask", workstation: "allow", note: "the session may have started through a link" },
+  { command: "cd link && rm ../notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd .. && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "cd build/../build && rm notes.txt", container: "ask", workstation: "allow" },
+  { command: "rm -", container: "ask", workstation: "allow", note: "can be a directory named -" },
+  { command: "rm notes..txt", container: "trash", workstation: "allow", note: "dots inside a name are not a parent" },
   { command: "cd $D && rm notes.txt", container: "ask", workstation: "allow" },
-  { command: "cd build && rm notes.txt", container: "allow", workstation: "allow", note: "each segment is typed" },
+  { command: "cd build && rm notes.txt", container: "trash", workstation: "allow" },
   { command: "rm -r build", container: "ask", workstation: "allow", note: "a tree is copied across sandbox mounts" },
   { command: "rm -rf build", container: "ask", workstation: "ask", note: "recursive keeps its tier" },
-  { command: "\\rm notes.txt", container: "ask", workstation: "allow", note: "a backslash skips the alias" },
-  { command: "/bin/rm notes.txt", container: "ask", workstation: "allow", note: "a path skips the alias" },
-  { command: "'rm' notes.txt", container: "ask", workstation: "allow", note: "quotes skip the alias" },
+  { command: "\\rm notes.txt", container: "ask", workstation: "allow", note: "not the plain word" },
+  { command: "/bin/rm notes.txt", container: "ask", workstation: "allow", note: "not the plain word" },
+  { command: "'rm' notes.txt", container: "ask", workstation: "allow", note: "not the plain word" },
   { command: "command rm notes.txt", container: "ask", workstation: "allow", note: "a wrapper runs the binary" },
   { command: "env rm notes.txt", container: "ask", workstation: "allow" },
   { command: "find . -name '*.o' | xargs rm", container: "ask", workstation: "allow", note: "xargs runs the binary" },
-  { command: "bash -c 'rm notes.txt'", container: "ask", workstation: "allow", note: "a new shell has no alias" },
+  { command: "bash -c 'rm notes.txt'", container: "ask", workstation: "allow", note: "nested" },
   { command: "echo $(rm notes.txt)", container: "ask", workstation: "allow", note: "a substitution is judged as nested" },
   { command: "srun rm notes.txt", container: "ask", workstation: "allow", note: "a Slurm job runs the binary on a compute node" },
-  { command: "bash <<'EOF'\nrm notes.txt\nEOF", container: "ask", workstation: "allow", note: "a heredoc body is not typed" },
-  { command: "find . -name x -exec \\\n  rm {} +", container: "ask", workstation: { claude: "allow", default: "ask" }, note: "a continuation line is not typed (pi's find_policy asks on the workstation)" },
+  { command: "bash <<'EOF'\nrm notes.txt\nEOF", container: "ask", workstation: "allow", note: "nested" },
+  { command: "find . -name x -exec \\\n  rm {} +", container: "ask", workstation: { claude: "allow", default: "ask" }, note: "nested (pi's find_policy asks on the workstation)" },
   { command: "rm a.txt\nrm b.txt", container: "ask", workstation: "allow", note: "the rule trusts one-line commands only" },
-  { command: "unalias rm; rm notes.txt", container: "ask", workstation: "allow", note: "the alias switched off" },
+  { command: "unalias rm; rm notes.txt", container: "ask", workstation: "allow", note: "joined to another command" },
   { command: "shopt -u expand_aliases; rm notes.txt", container: "ask", workstation: "allow" },
   { command: "gomi() { /bin/rm \"$@\"; }; rm notes.txt", container: "ask", workstation: "allow", note: "a function redefines gomi" },
   { command: "function gomi { /bin/rm \"$@\"; }; rm notes.txt", container: "ask", workstation: "allow" },
@@ -792,27 +800,6 @@ test("no agent writes the files that steer gomi --prune", () => {
     }
   }
 });
-test("trashRm defaults to: in the container, with gomi on PATH", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gomi-path-"));
-  writeFileSync(join(dir, "gomi"), "");
-  const saved = process.env.PATH;
-  try {
-    process.env.PATH = `${dir}:${saved}`;
-    const withGomi = createGuardrails("claude", { inContainer: true });
-    const onHost = createGuardrails("claude", { inContainer: false });
-    process.env.PATH = "/nonexistent";
-    const withoutGomi = createGuardrails("claude", { inContainer: true });
-    const call = { tool: "bash", command: "rm notes.txt", cwd } as const;
-    expect(withGomi.evaluate(call, loadedSkills).decision).toBe("allow");
-    expect(withGomi.evaluate(call, loadedSkills).reason ?? "").toContain("trash");
-    expect(withoutGomi.evaluate(call, loadedSkills).decision).toBe("ask");
-    // On the host agents have no alias, so rm is a real delete even with gomi.
-    const host = onHost.evaluate(call, loadedSkills);
-    expect(host.reason ?? "").not.toContain("trash");
-  } finally {
-    process.env.PATH = saved;
-  }
-});
 // The trash rows stat their operands, so they run in a real directory that
 // has a `build/` subdirectory and a `notes.txt` file. Beside the scratch root,
 // not under it: deletes below $TMPDIR are scratch and always allowed.
@@ -824,14 +811,75 @@ const trashRails = (inContainer: boolean) => new Map(AGENTS.map((a) => [a, creat
 for (const [where, rails] of [["container", trashRails(true)], ["workstation", trashRails(false)]] as const) {
   for (const row of TRASH_TABLE) {
     const want = row[where];
-    test(`${where} with gomi ${label(want)}: ${row.command}${row.note ? ` (${row.note})` : ""}`, () => {
+    test(`${where} with gomi ${want === "trash" ? want : label(want)}: ${row.command}${row.note ? ` (${row.note})` : ""}`, () => {
       for (const agent of AGENTS) {
-        const got = rails.get(agent)!.evaluate({ tool: "bash", command: row.command, cwd: trashCwd }, loadedSkills).decision;
-        expect(`${agent}: ${got}`).toBe(`${agent}: ${expectedFor(want, agent)}`);
+        const r = rails.get(agent)!.evaluate({ tool: "bash", command: row.command, cwd: trashCwd }, loadedSkills);
+        // An adapter that ignores the rewrite must still ask.
+        if (r.rewrite) expect(r.decision).toBe("ask");
+        const got = r.rewrite ? "trash" : r.decision;
+        expect(`${agent}: ${got}`).toBe(`${agent}: ${want === "trash" ? want : expectedFor(want, agent)}`);
       }
     });
   }
 }
+// The real adapters, in the container's environment: a fresh process, because
+// HOME is read once at startup, and a PATH without ~/.local/bin, as the moat
+// image's is. What they return is then run, and the file must reach gomi.
+test("in moat both adapters turn a plain rm into a move to the trash", () => {
+  const home = mkdtempSync(join(tmpdir(), "moat home-"));
+  const gomi = join(home, ".local/bin/gomi");
+  mkdirSync(dirname(gomi), { recursive: true });
+  mkdirSync(join(home, ".local/scripts"));
+  mkdirSync(join(home, "trashed"));
+  writeFileSync(gomi, '#!/bin/sh\nexec mv "$@" "$HOME/trashed/"\n', { mode: 0o755 });
+  writeFileSync(join(home, ".local/scripts/agent-checkpoint"), "#!/bin/sh\n", { mode: 0o755 });
+  const root = join(import.meta.dir, "..");
+  const run = (argv: string[], env: Record<string, string>, stdin = "") => {
+    const r = Bun.spawnSync(argv, { cwd: trashCwd, stdin: Buffer.from(stdin), env: { HOME: home, PATH: "/usr/bin:/bin", ...env } });
+    expect(r.stderr.toString()).toBe("");
+    return r.stdout.toString();
+  };
+  // Each returns the command the harness would run unasked, or undefined.
+  const claude = (command: string, env: Record<string, string>) => {
+    const out = run([process.execPath, join(root, ".claude/hooks/guardrails.ts")], env,
+      JSON.stringify({ tool_name: "Bash", tool_input: { command, timeout: 5 }, cwd: trashCwd }));
+    if (!out) return command;
+    const got = JSON.parse(out).hookSpecificOutput;
+    if (got.permissionDecision !== "allow") return undefined;
+    expect(got.updatedInput.timeout).toBe(5);
+    return got.updatedInput.command as string;
+  };
+  const pi = (command: string, env: Record<string, string>) => {
+    const script = `import ext from ${JSON.stringify(join(root, ".config/pi/agent/extensions/guardrails.ts"))};
+      const on = {}; ext({ on: (name, handler) => { on[name] = handler; } });
+      const event = { toolName: "bash", input: { command: ${JSON.stringify(command)} } };
+      const r = await on.tool_call(event, { cwd: ${JSON.stringify(trashCwd)}, hasUI: false });
+      console.log(JSON.stringify(r?.block ? {} : event.input));`;
+    return JSON.parse(run([process.execPath, "-e", script], env)).command as string | undefined;
+  };
+  const moat = { APPTAINER_CONTAINER: "/x" };
+  try {
+    for (const [name, adapter] of [["claude", claude], ["pi", pi]] as const) {
+      for (const shell of ["bash", "zsh"]) {
+        writeFileSync(join(trashCwd, "doomed file"), "");
+        const command = adapter("rm -- 'doomed file'", moat);
+        expect(`${name}: ${command}`).toContain(gomi);
+        run([shell, "-c", command!], {});
+        expect(`${name} ${shell}: ${existsSync(join(home, "trashed/doomed file"))}`).toBe(`${name} ${shell}: true`);
+        rmSync(join(home, "trashed/doomed file"));
+      }
+      expect(`${name}: ${adapter("rm -r build", moat)}`).toBe(`${name}: undefined`);
+      // On the host a plain delete runs as typed.
+      expect(`${name}: ${adapter("rm notes.txt", {})}`).toBe(`${name}: rm notes.txt`);
+      // With no usable gomi the real rm asks.
+      chmodSync(gomi, 0o644);
+      expect(`${name}: ${adapter("rm notes.txt", moat)}`).toBe(`${name}: undefined`);
+      chmodSync(gomi, 0o755);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 30000);
 test("without gomi a bare rm keeps its tier", () => {
   for (const agent of AGENTS) {
     expect(containerRails.get(agent)!.evaluate({ tool: "bash", command: "rm notes.txt", cwd }, loadedSkills).decision).toBe("ask");

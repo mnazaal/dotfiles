@@ -159,7 +159,7 @@ check-requirements:
 # once instead of hiding the files below the first one.
 TESTS = crontab-sync clean-cron zsh-plugins agent-checkpoint guardrails-skill-state \
 	pi-shim agy-hook git-hooks-confinement sandbox-env sandbox-profile deployment-lifecycle \
-	drift-checks hpc hpc-frozen-code moat-home
+	drift-checks hpc hpc-frozen-code moat-home data-scripts
 
 test:
 	@failed=; \

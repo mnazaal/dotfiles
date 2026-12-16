@@ -15,8 +15,9 @@
 #   --exclude NAME   never touch subfolder NAME; repeatable. `hpc` (the hpc driver's logs) is always excluded
 #
 # Lossless: a subfolder is removed only after its archive lists exactly as many entries as the subfolder held;
-# otherwise the archive is deleted and the subfolder kept. Restore with `tar xf NAME.tar` in <dir>. Symlinked and
-# hidden subfolders are skipped. Nothing outside <dir> is read or written.
+# otherwise the archive is deleted, the subfolder kept and the exit status 1. An archive is built under a hidden
+# `.NAME.tar.partial` and renamed once checked, so an interrupted run never leaves one that looks whole. Restore with
+# `tar xf NAME.tar` in <dir>. Symlinked and hidden subfolders are skipped. Nothing outside <dir> is read or written.
 #
 # Run on a remote host without installing it there (stdin carries the script, `--` ends ssh's own options):
 #   ssh <host> bash -s -- /scratch/work/USER/projects/X/results < ~/.local/scripts/archive-runs
@@ -88,7 +89,7 @@ if [ "$GZIP" = 1 ]; then
 	ext=tar.gz
 	topt=czf
 fi
-packed=0 freed=0
+packed=0 freed=0 failed=0
 for d in */; do
 	[ -e "$d" ] || continue # no subfolders: the glob stayed literal
 	d=${d%/}
@@ -98,14 +99,19 @@ for d in */; do
 	fi
 	for x in "${EXCLUDE[@]}"; do [ "$d" = "$x" ] && continue 2; done
 	if [ -e "$d.tar" ] || [ -e "$d.tar.gz" ]; then
-		echo "skip $d: an archive of it already exists"
+		echo "FAIL $d: an archive of it exists beside the folder; compare the two and delete one" >&2
+		failed=$((failed + 1))
 		continue
 	fi
 	if [ "$DAYS" -gt 0 ] && [ -n "$(find "./$d" -mtime "-$DAYS" -print -quit)" ]; then
 		echo "skip $d: changed in the last $DAYS days"
 		continue
 	fi
-	n=$(find "./$d" | wc -l | tr -d ' ')
+	n=$(find "./$d" | wc -l | tr -d ' ') || {
+		echo "FAIL $d: cannot read all of it; folder kept" >&2
+		failed=$((failed + 1))
+		continue
+	}
 	if [ "$n" -lt "$MIN" ]; then
 		echo "skip $d: $n entries, under --min $MIN"
 		continue
@@ -113,14 +119,21 @@ for d in */; do
 	if [ "$APPLY" = 0 ]; then
 		echo "would pack $d ($n entries)"
 	else
-		tar "$topt" "./$d.$ext" "./$d"
-		m=$(tar tf "./$d.$ext" | wc -l | tr -d ' ')
+		part="./.$d.$ext.partial"
+		m=0
+		if tar "$topt" "$part" "./$d"; then m=$(tar tf "$part" | wc -l | tr -d ' ') || m=0; fi
 		if [ "$m" != "$n" ]; then
-			echo "FAIL $d: archive lists $m entries, folder has $n; folder kept" >&2
-			rm -f "./$d.$ext"
+			echo "FAIL $d: tar failed or the archive is short ($m of $n entries); folder kept" >&2
+			rm -f "$part"
+			failed=$((failed + 1))
 			continue
 		fi
-		rm -rf "./$d"
+		mv "$part" "./$d.$ext"
+		rm -rf "./$d" || {
+			echo "FAIL $d: archived in full, but the folder could not be removed" >&2
+			failed=$((failed + 1))
+			continue
+		}
 		echo "packed $d ($n entries)"
 	fi
 	packed=$((packed + 1))
@@ -128,3 +141,7 @@ for d in */; do
 done
 if [ "$APPLY" = 1 ]; then verb="packed"; else verb="would pack"; fi
 echo "$verb $packed folders; files and folders freed: $freed"
+[ "$failed" = 0 ] || {
+	echo "archive-runs: $failed folders could not be packed" >&2
+	exit 1
+}

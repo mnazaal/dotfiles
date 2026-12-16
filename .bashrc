@@ -17,9 +17,7 @@
 # variables, functions, options). Keep ~/.localenv safe to source twice.
 [ -r "$HOME/.localenv" ] && . "$HOME/.localenv"
 
-# rm=gomi for Claude Code when its shell is bash (inside moat, if the image has
-# no zsh): its bash snapshot reads this file and turns aliases on. Before the
-# interactive check, because the snapshot's shell is not interactive.
+# rm=gomi where bash does not hand over to zsh below.
 [[ -r "$HOME/.config/zsh/rm-trash.zsh" ]] && source "$HOME/.config/zsh/rm-trash.zsh"
 
 case $- in

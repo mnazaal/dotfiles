@@ -2,40 +2,19 @@
 
 set -euo pipefail
 
-# Renders a temporary notmuch config from the tracked public one with the
-# primary email injected from pass, then delegates to the real binary.
-NOTMUCH_BASE_CONFIG="$HOME/.config/notmuch/default/config"
+# Runs notmuch, then keeps the primary address from pass in notmuch's database.
+# The tracked config is public and cannot hold the address; the database is
+# private to this host, and every notmuch caller reads it, Emacs included.
 NOTMUCH_EMAIL_ENTRY="primary-gmail"
-REAL_NOTMUCH=$(command -v notmuch || echo "$HOME/.local/bin/notmuch")
+NOTMUCH=$(command -v notmuch || echo "$HOME/.local/bin/notmuch")
 
-[ -x "$REAL_NOTMUCH" ] || {
-	echo "notmuch: command not found" >&2
-	exit 127
-}
-
-[ -f "$NOTMUCH_BASE_CONFIG" ] || {
-	echo "notmuch: config not found: $NOTMUCH_BASE_CONFIG" >&2
-	exit 1
-}
-
-# Holds the primary address, kept out of /tmp and outliving a SIGTERM kill.
-tmpdir="${XDG_STATE_HOME:-$HOME/.local/state}/notmuch"
-mkdir -p "$tmpdir"
-chmod 700 "$tmpdir" 2>/dev/null || true
-tmp=$(mktemp "$tmpdir/config.XXXXXX")
-trap 'rm -f "$tmp"' EXIT INT TERM HUP
-
-cp "$NOTMUCH_BASE_CONFIG" "$tmp"
+"$NOTMUCH" "$@"
 
 primary=$(pass show "$NOTMUCH_EMAIL_ENTRY" | sed -n '1p')
-
 [ -n "$primary" ] || {
 	echo "notmuch: no email found in pass entry: $NOTMUCH_EMAIL_ENTRY" >&2
 	exit 1
 }
-
-"$REAL_NOTMUCH" --config "$tmp" config set user.primary_email "$primary"
-
-# Not exec: it replaces the shell and discards the EXIT trap, leaving the
-# rendered config — which contains the primary email address — in /tmp after every run.
-"$REAL_NOTMUCH" --config "$tmp" "$@"
+# Written only on a change, since a write takes the database lock.
+[ "$("$NOTMUCH" config get user.primary_email)" = "$primary" ] ||
+	"$NOTMUCH" config set --database user.primary_email "$primary"

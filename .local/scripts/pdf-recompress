@@ -7,7 +7,7 @@ set -euo pipefail
 #   pdf-recompress            compress every PDF that is new or whose bytes changed
 #   pdf-recompress scan       list what that would touch, without writing
 #   pdf-recompress init       record the tree as already-settled, compressing nothing
-#   pdf-recompress prune [N]  delete backed-up originals older than N days (default 7)
+#   pdf-recompress prune [N]  delete originals backed up more than N days ago (default 7)
 #
 # State is one file: MANIFEST holds "size<TAB>path" for every PDF known to be
 # settled. A file is pending when that pair is absent, so both a new path and a
@@ -110,9 +110,10 @@ if [ "${1:-}" = "--one" ]; then
 	fi
 
 	# Back the original up before installing, so an interruption cannot leave
-	# a half-written file in the tree.
+	# a half-written file in the tree. Numbered, so a PDF that changed again
+	# keeps both originals.
 	if ! mkdir -p "$BACKUP/$(dirname "$rel")" 2>/dev/null ||
-		! mv -n "$src" "$BACKUP/$rel" 2>/dev/null; then
+		! mv -T --backup=numbered "$src" "$BACKUP/$rel" 2>/dev/null; then
 		rm -f "$work"
 		emit FAIL_BACKUP "$new"
 		exit 0
@@ -150,7 +151,9 @@ init)
 	printf 'recorded %s file(s) as settled\n' "$(wc -l <"$MANIFEST")"
 	;;
 prune)
-	find "$BACKUP" -type f -mtime +"${2:-7}" -delete 2>/dev/null || true
+	# ctime is when the original was moved here; its mtime is the PDF's own
+	# date, which is often years old.
+	find "$BACKUP" -type f -ctime +"${2:-7}" -delete 2>/dev/null || true
 	find "$BACKUP" -mindepth 1 -type d -empty -delete 2>/dev/null || true
 	;;
 run)

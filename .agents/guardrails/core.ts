@@ -12,7 +12,7 @@
  *
  * Entry point: createGuardrails(agent).evaluate(toolEvent, loadedSkills?) -> Decision.
  */
-import { readFileSync, readlinkSync, existsSync, statSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, readFileSync, readlinkSync, existsSync, statSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -36,44 +36,26 @@ const HOME = homedir();
  * the harness's own environment, which a command the agent runs cannot change.
  */
 /**
- * `trashRm`: a bare `rm` typed at the top level of a command moves files to the
- * trash, because inside the moat container rm-trash.zsh (sourced by the fake
- * home's .zshrc and by .bashrc, which Claude's shell snapshots read) and pi's
- * shellCommandPrefix alias it to gomi. Defaults to: in the container and gomi
- * on PATH. On the host agents get no alias; their sandbox hides the trash. It
- * only makes the guard ask LESS for a delete the trash can undo; `\rm`,
- * `/bin/rm` and every nested or wrapped rm still count as real.
+ * `trashRm`: offer to run gomi, which moves files to the trash, in place of a
+ * plain `rm` of files (see trashRewrite). Defaults to: in the container, where
+ * ~/.local/bin/gomi is executable. On the host agents may not touch the trash.
  */
 export type GuardOptions = { inSandbox?: boolean; inContainer?: boolean; trashRm?: boolean };
 
-/** A segment whose command word is a bare `rm`, with nothing before it. */
-const TYPED_RM = /^\s*rm(?:\s|$)/;
-/**
- * Words that keep a line out of the trash rule: a newline or heredoc (a body, a
- * `\` continuation, a second command line), and anything that changes what `rm`
- * or `gomi` resolves to: an alias or option change, a function definition
- * (`gomi() { /bin/rm "$@"; }`), `hash`, or a PATH, HOME or XDG_* assignment
- * (which picks another gomi or another trash).
- */
-const UNTRUSTED_FOR_TRASH =
-  /\n|<<|\(\s*\)|\b(?:alias|unalias|expand_aliases|setopt|unsetopt|disable|enable|function|hash|builtin|chdir|pushd|popd)\b|\b(?:PATH|HOME|XDG_[A-Z_]+)\+?=/;
-/** `cd PLAINPATH && `, opening the line. */
-const LEADING_CD = /^\s*cd\s+(?:~\/)?[A-Za-z0-9._\/][A-Za-z0-9._\/-]*\s*&&/;
+const GOMI = join(homedir(), ".local/bin/gomi");
+
+function isExecutable(path: string): boolean {
+  try { accessSync(path, constants.X_OK); return true; } catch { return false; }
+}
 
 /**
- * Whether the trash rule may judge this line. It stats rm's operands, so it has
- * to know rm's directory: either the line has no `cd`, or it opens with one to a
- * plain path and only `&&` follows. Anything else can leave rm somewhere other
- * than where the `cd` points: a subshell, a pipe, `&`, or a `cd` that failed
- * before a `;`.
+ * `rm WORDS` as the whole command, after at most one `cd PLAINPATH &&`. Nothing
+ * in it can join, nest or redirect, so the one `rm` is the command word. Blanks
+ * are spelled out because \s also matches a newline, which ends a command.
  */
-function trustedForTrash(cmd: string): boolean {
-  if (UNTRUSTED_FOR_TRASH.test(cmd)) return false;
-  const rest = cmd.replace(LEADING_CD, "");
-  if (/(?<![\w.\/-])cd(?![\w.\/-])/.test(rest)) return false;
-  // `2>&1` is a redirect, not a join.
-  return rest === cmd || !/[;|&]/.test(rest.replace(/&&|\d?>&\d/g, " "));
-}
+const PLAIN_RM = /^([ \t]*(?:cd[ \t]+((?:~\/)?[A-Za-z0-9._\/][A-Za-z0-9._\/-]*)[ \t]*&&)?[ \t]*)rm([ \t][^\r\n;|&<>()]*)$/;
+/** A `..` is followed through links by the shell and the kernel, but not by resolve(). */
+const HAS_PARENT = /(?:^|\/)\.\.(?:\/|$)/;
 
 /**
  * rm's arguments, as gomi reads them, are files and nothing else: operands,
@@ -86,13 +68,13 @@ function plainRmArgs(args: string[], cwd: string): boolean {
   for (const a of args) {
     if (a === "--" && !operands) { operands = true; continue; }
     if (!operands) {
-      if (a.startsWith("-") && a !== "-" && !/^-[fidv]+$/.test(a)) return false;
+      if (a.startsWith("-") && !/^-[fidv]+$/.test(a)) return false;
     }
     // Only a plain file name. The shell rewrites anything else before gomi reads
     // it: `{--prune=0d,x}`, `$V`, `\--prune`, `~`, and a glob, which can match a
-    // planted file named `--prune=0d` or a directory. A `)` or `>` touching the
-    // name (`rm build>log`) would hide a directory from the check below.
+    // planted file named `--prune=0d` or a directory.
     if (!/^[A-Za-z0-9._\/-][^*?[\](){}<>$`\\]*$/.test(a)) return false;
+    if (HAS_PARENT.test(a)) return false;
     // gomi's -r is a dummy: it trashes a directory, the whole tree, without it.
     if (!a.startsWith("-") || operands) {
       try { if (statSync(resolve(cwd, a)).isDirectory()) return false; } catch { /* absent: rm fails */ }
@@ -101,7 +83,22 @@ function plainRmArgs(args: string[], cwd: string): boolean {
   return true;
 }
 
-export type Decision = { decision: "deny" | "ask" | "allow"; reason?: string };
+/** `cmd` with its `rm` replaced by gomi, or undefined if it is not a plain rm of files. */
+function trashRewrite(cmd: string, cwd: string): string | undefined {
+  const m = PLAIN_RM.exec(cmd);
+  if (!m) return undefined;
+  const [, before, dir, words] = m;
+  if (dir && HAS_PARENT.test(dir)) return undefined;
+  if (!plainRmArgs(tokenize(words), dir ? resolveAny(dir, cwd) : cwd)) return undefined;
+  return `${before}'${GOMI.replace(/'/g, `'"'"'`)}'${words}`;
+}
+
+/**
+ * `rewrite` comes with an `ask` to delete files: the same command through the
+ * trash, which an adapter may run unasked IN PLACE of the original. An adapter
+ * that ignores it asks, so no adapter can let the real rm through by mistake.
+ */
+export type Decision = { decision: "deny" | "ask" | "allow"; reason?: string; rewrite?: string };
 export type Operation = "read" | "write" | "bash" | "fetch" | "unknown";
 export type ToolEvent = {
   command?: string;
@@ -783,8 +780,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
   const findPolicy: string = (perAgent(dc.find_policy, agent) as string) ?? "exec";
 
   const inContainer = opts.inContainer ?? Boolean(process.env.APPTAINER_CONTAINER);
-  const TRASH_RM = opts.trashRm ?? (inContainer &&
-    (process.env.PATH ?? "").split(":").some(d => d !== "" && existsSync(join(d, "gomi"))));
+  const trashRm = opts.trashRm ?? (inContainer && isExecutable(GOMI));
   const SEVERITY: Record<string, unknown> = {
     ...(dc.severity ?? {}),
     ...(inContainer ? dc.severity_in_container ?? {} : {}),
@@ -1348,7 +1344,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
    * the middle of a command line abandoned the effective-directory state that
    * later segments depend on.
    */
-  function dangerReason(cmd: string, cwd: string, typed = true): Danger | undefined {
+  function dangerReason(cmd: string, cwd: string): Danger | undefined {
     const RANK = { deny: 3, ask: 2, allow: 1 } as const;
     let worst: Danger | undefined;
     // Returns true once nothing later could outrank what we hold, so the common
@@ -1381,7 +1377,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       // `cd`. Scanned before the parse below, because a segment that is nothing
       // but an assignment (`V=$(…)`) parses to no command and would `continue`.
       for (const body of shellRunBodies(seg)) {
-        const nested = dangerReason(body, here, false);
+        const nested = dangerReason(body, here);
         if (nested && record(nested)) return worst;
       }
       const tamper = hookBypassEnvReason(tokenize(seg));
@@ -1403,15 +1399,6 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         ? basename(expandVars(parsed.command, vars))
         : parsed.command;
       const { args } = parsed;
-      // Typed as a bare `rm`, which the shells' `rm=gomi` alias turns into a
-      // move to the trash. Only at the top level of a one-line command, only
-      // for files (a recursive rm keeps its tier, since a tree copied into the
-      // trash across sandbox mounts can be large), and only where gomi is
-      // installed: no alias reaches `bash -c '…'`, an srun job or a script, and
-      // `\rm`, `/bin/rm`, quotes or a wrapper (`env rm`, `xargs rm`,
-      // `command rm`) run the real binary.
-      const trashed = typed && TRASH_RM && command === "rm" && hereKnown && plainRmArgs(args, here) &&
-        trustedForTrash(cmd) && TYPED_RM.test(seg);
       // `curl … | sh` executes code nobody in this session has read. Narrowed to
       // a fetch upstream of a shell reading STDIN: `… | sh -c '…'` is handled by
       // the shell-runner recursion below, and a bare `| sh` with no download in
@@ -1429,7 +1416,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         // judged too: `srun rm -rf ~` is the deny it would be typed bare.
         const payload = slurmPayload(command, args, here);
         if (payload) {
-          const nested = dangerReason(payload.line, payload.dir, false);
+          const nested = dangerReason(payload.line, payload.dir);
           if (nested && record(nested)) return worst;
         }
         continue;
@@ -1500,14 +1487,14 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         if (record(d)) return worst;
         continue;
       }
-      // Emptying the trash makes every trashed delete permanent at once; `rm`
-      // is gomi wherever the alias is. Read as gomi will see it, since
-      // `\--prune` and `{--prune=0d,x}` reach gomi as --prune; a --dry-run
-      // after `--` is an operand to gomi, not a flag.
-      const opts = args.indexOf("--") < 0 ? args : args.slice(0, args.indexOf("--"));
-      const prune = args.some(a => a.replace(/[\\{},'"]/g, " ").split(/\s+/).some(w => w.startsWith("--prune")));
-      if ((command === "gomi" || command === "rm") && prune && !opts.some(a => a.startsWith("--dry-run"))) {
-        if (record({ reason: "empties the trash for good", category: "recursive-force-rm" })) return worst;
+      // Emptying the trash makes every trashed delete permanent at once. Read as
+      // gomi will see it, since `\--prune` and `{--prune=0d,x}` reach gomi as
+      // --prune; a --dry-run after `--` is an operand to gomi, not a flag.
+      if (command === "gomi") {
+        const opts = args.indexOf("--") < 0 ? args : args.slice(0, args.indexOf("--"));
+        const prune = args.some(a => a.replace(/[\\{},'"]/g, " ").split(/\s+/).some(w => w.startsWith("--prune")));
+        if (prune && !opts.some(a => a.startsWith("--dry-run")) &&
+          record({ reason: "empties the trash for good", category: "recursive-force-rm" })) return worst;
       }
       if (command === "chmod") {
         const d = chmodWorldWritableDanger(args, here, vars);
@@ -1524,10 +1511,7 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
         const targets = args.filter(a => !a.startsWith("-")).map(t => expandVars(t, vars));
         const scratchOnly = targets.length > 0 &&
           targets.every(t => (hereKnown || t.startsWith("/")) && isScratchTarget(resolveAny(t, here)));
-        const d: Danger = command === "rm" && trashed
-          ? { reason: "moves files to the trash (gomi)", category: "file-delete-trashed" }
-          : { reason: "deletes files", category: "file-delete" };
-        if (!scratchOnly && record(d)) return worst;
+        if (!scratchOnly && record({ reason: "deletes files", category: "file-delete" })) return worst;
       }
       if (command === "git") {
         const r = gitBypassReason(args);
@@ -1581,15 +1565,15 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       // arrives as one quoted token that tokenize() strips to a single argument.
       if (command === "eval") {
         const inner = args.join(" ");
-        if (inner) { const nested = dangerReason(inner, here, false); if (nested && record(nested)) return worst; }
+        if (inner) { const nested = dangerReason(inner, here); if (nested && record(nested)) return worst; }
       }
       if (SHELL_RUNNERS.has(command)) {
         const inner = dashCArg(args);
-        if (inner) { const nested = dangerReason(inner, here, false); if (nested && record(nested)) return worst; }
+        if (inner) { const nested = dangerReason(inner, here); if (nested && record(nested)) return worst; }
         // Only when the shell has no script of its own; hereStringScript checks
         // for a file operand and this checks for -c.
         const heredoc = inner ? undefined : hereStringScript(seg, WRAPPERS);
-        if (heredoc) { const nested = dangerReason(heredoc, here, false); if (nested && record(nested)) return worst; }
+        if (heredoc) { const nested = dangerReason(heredoc, here); if (nested && record(nested)) return worst; }
       }
     }
     return worst;
@@ -1616,7 +1600,12 @@ export function createGuard(agent: string, opts: GuardOptions = {}) {
       const glob = protectedGlobCommandReason(input.command, cwd);
       if (glob) return { decision: "deny", reason: glob };
       const r2 = dangerReason(input.command, cwd);
-      if (r2) return { decision: severityOf(r2.category), reason: r2.reason };
+      if (r2) {
+        const decision = severityOf(r2.category);
+        const rewrite = trashRm && decision === "ask" && r2.category === "file-delete"
+          ? trashRewrite(input.command, cwd) : undefined;
+        return { decision, reason: r2.reason, ...(rewrite ? { rewrite } : {}) };
+      }
     }
     return { decision: "allow" };
   }
