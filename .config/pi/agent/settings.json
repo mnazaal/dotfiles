@@ -12,6 +12,7 @@
     "npm:pi-web-access",
     "npm:pi-simplify",
     "npm:pi-subagents",
+    "npm:remote-pi",
     "npm:@zackify/pi-claude-permissions",
     "npm:@pi-archimedes/diff",
     "npm:@ogulcancelik/pi-minimal-footer"

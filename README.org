@@ -104,5 +104,44 @@ Manual fix: copy terminfo with =infocmp= and install it on the server with =tic=
   authorised once interactively with a bare =onedrive=. It refuses =--resync=,
   and reports the client's mandatory-resync exit status rather than looping on it
 
+* Remote Pi
+
+The Remote Pi mobile app reaches a local Pi process through a relay that runs
+on the personal VPS from =~/projects/vps= (the =remotepi= target). Its Caddy
+vhost, =relay.<domain>=, is reachable only over Tailscale, so the phone and
+the host must be on the tailnet and split DNS must resolve that name to the
+host's Tailscale address. The pi package is tracked in
+=.config/pi/agent/settings.json= (=npm:remote-pi=): =make link= deploys
+the settings, then run =pi install npm:remote-pi= once on that host to
+install the package. The tracked drop-in
+=.config/systemd/user/remote-pi-supervisord.service.d/10-environment.conf=
+pins a stable PATH plus the XDG/pass/gnupg homes for the supervisor unit that
+=/remote-pi install= generates (the generated unit otherwise snapshots the
+installing shell's PATH, possibly including a temporary fnm multishells path,
+and sets only HOME and PATH).
+
+On the VPS, as the operator account:
+- create the 24/7 workspace as a git repo (for example
+  =~/projects/remote-pi-workspace=), so Pi's Bash sandbox and
+  =agent-checkpoint= treat it as the writable unit rather than a directory
+  under the sandbox's read-only home bindings;
+- in a Pi session inside it, run =/remote-pi set-relay https://relay.<domain>=
+  (same URL in the app's "Use my own server" setting, phone on Tailscale),
+  =/remote-pi setup=, and =/remote-pi pair= while scanning the QR;
+- run =/remote-pi install=, then =sudo loginctl enable-linger "$USER"= so the
+  supervisor user service survives logout and reboot;
+- =remote-pi create ~/projects/remote-pi-workspace --name Hetzner= and
+  =remote-pi daemon start=; verify with =systemctl --user status
+  remote-pi-supervisord= and =journalctl --user -u remote-pi-supervisord -f=.
+  Before leaving it unattended, test one denied command and one ask-tier
+  command from the phone: guardrails ask decisions have no TUI under
+  =--mode rpc= and fail closed.
+
+The per-folder wizard creates =<workspace>/.pi/remote-pi/config.json=; add
+=.pi/remote-pi/= to that workspace repo's =.gitignore= if it should not be
+tracked. Remote Pi state lives under =~/.pi/remote/= (=~/.config/pi/remote= through the
+=~/.pi= link), outside this repository; on headless Linux the Pi identity
+fallback is =~/.pi/remote/identity.json= at mode 0600.
+
 * TODO
 - [ ] Consolidate AI agentic coding workflow within more formal constraints: pre-condition, loop invariant, post-condition.
